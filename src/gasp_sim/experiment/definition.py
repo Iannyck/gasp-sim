@@ -60,7 +60,9 @@ class ModelDefinition[S: RunSettings]:
         be a summary of the whole run that gives one row.
     checks : callable or None
         Called with a loaded configuration; returns further warnings, for example on
-        settings that are valid one by one but make little sense together.
+        settings that are valid one by one but make little sense together. It raises
+        :class:`~gasp_sim.config.loader.ConfigError` for settings that are valid one by one
+        but cannot work together.
 
     Raises
     ------

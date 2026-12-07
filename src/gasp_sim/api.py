@@ -37,6 +37,17 @@ from gasp_sim.model.config import PLUGIN_GROUP, GaspConfig
 from gasp_sim.model.distributions import DISTRIBUTION, Distribution
 from gasp_sim.model.expression import EXPRESSION_PROBABILITY, ExpressionProbability, SpeakerView
 from gasp_sim.model.perception import CLIMATE_PERCEPTION, ClimatePerception, Perceived
+from gasp_sim.model.personality import PERSONALITY_MAPPER, PersonalityMapper, Traits
+from gasp_sim.model.proxy import (
+    AFFECTIVE_PROXY,
+    PROXY_TRIGGER,
+    AffectiveProxy,
+    ChannelActivity,
+    ProxyState,
+    ProxyTrigger,
+    Signal,
+)
+from gasp_sim.model.reactions import COURAGE, REINFORCEMENT, Courage, Reinforcement
 from gasp_sim.model.reading import READING_HABIT, Reading, ReadingHabit
 from gasp_sim.model.rhythms import WORK_RHYTHM, WorkRhythm
 from gasp_sim.recording.recorder import RunRecorder
@@ -54,16 +65,23 @@ from gasp_sim.registry import (
 )
 
 __all__ = [
+    "AFFECTIVE_PROXY",
     "BIT_GENERATOR",
     "CLIMATE_PERCEPTION",
     "CLIMATE_RULE",
+    "COURAGE",
     "DISTRIBUTION",
     "EXPRESSION_PROBABILITY",
     "GASP",
+    "PERSONALITY_MAPPER",
     "PLUGIN_GROUP",
+    "PROXY_TRIGGER",
     "READING_HABIT",
+    "REINFORCEMENT",
     "WORK_RHYTHM",
+    "AffectiveProxy",
     "Aggregator",
+    "ChannelActivity",
     "ClimatePerception",
     "ClimateRule",
     "Clock",
@@ -72,6 +90,7 @@ __all__ = [
     "ConfigError",
     "ConfigIssue",
     "ConfigSection",
+    "Courage",
     "DayStarted",
     "DeferredLog",
     "Distribution",
@@ -91,10 +110,13 @@ __all__ = [
     "ObservationTable",
     "Perceived",
     "Period",
+    "PersonalityMapper",
     "Phase",
     "PluginError",
     "PluginRecord",
     "Preset",
+    "ProxyState",
+    "ProxyTrigger",
     "RandomStreams",
     "Reading",
     "ReadingHabit",
@@ -102,11 +124,13 @@ __all__ = [
     "RegistrationError",
     "Registry",
     "RegistryError",
+    "Reinforcement",
     "RunFailedError",
     "RunRecorder",
     "RunResult",
     "RunSettings",
     "ScheduledEvent",
+    "Signal",
     "Simulation",
     "SimulationFailedError",
     "Slot",
@@ -120,6 +144,7 @@ __all__ = [
     "SummaryTable",
     "TimeGrid",
     "TimeSettings",
+    "Traits",
     "UnknownNameError",
     "WorkRhythm",
     "bind_schema",

@@ -1,4 +1,4 @@
-# GASP model with the defaults of this project (control condition, no proxy yet).
+# GASP model with the defaults of this project, with the affective proxy GASP.
 #
 # Durations are in working hours: nights and weekends do not exist in the simulation.
 # Every setting below is shown with its default value; leave out those you do not change.
@@ -51,6 +51,30 @@ expression:
                                  # the time (speaking in public has a cost)
   safety_weight: 2.0             # least safe vs safest member
   climate_weight: 2.0            # silent vs fully active perceived climate
+
+personality:
+  type: fixed                    # the same sensitivities for every member
+  proxy_sensitivity: 1.0         # how much the alert of the proxy gives courage (0 to 1)
+  reward_sensitivity: 1.0        # how much its reward reinforces (0 to 1)
+
+proxy:                           # the affective proxy; "proxy: none" for the control condition
+  type: gasp                     # the dog of the article: napping, waiting (sad), celebrating
+  trigger:
+    type: silence                # the dog becomes sad when nobody wrote during...
+    silence_hours: 0.5           # ...a whole cycle of consultations; or: participation
+                                 # (threshold, window_hours, resume_margin)
+  celebrating_hours: 0.5         # how long the dog celebrates once communication resumes
+  # evaluation_period_hours: 0.5 # optional: evaluate every 30 minutes instead of every tick
+  start_after_hours: 0.0         # the dog stays napping, without signal, until then
+
+reactions:                       # how members react to the signal of the proxy
+  courage:
+    type: climate                # the sad dog raises the climate with which members decide...
+    weight: 0.2                  # ...by 0.2, one fifth of the scale; or: log_odds (weight 0.4)
+  reinforcement:
+    type: climate                # the happy dog moves impressions of the climate towards 1...
+    weight: 0.0                  # ...by this share of the gap (0: no reinforcement)
+    bystander_share: 0.0         # share of the effect for members who did not write
 
 recording:
   level: full                    # full: every table; summary: summaries only

@@ -9,6 +9,28 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The affective proxy (ADR-0019): `proxy: gasp` (default) or `proxy: none` (control
+  condition). GASP naps, waits (sad) when its trigger fires and celebrates (happy) when
+  communication resumes; triggers `silence` (default, 0.5 hour without any message) and
+  `participation` (share of members who wrote during a window below a threshold);
+  `celebrating_hours`, `evaluation_period_hours`, `start_after_hours`. The proxy does not
+  react before it has observed a full window.
+- Reactions of the members (ADR-0019): `reactions.courage` (`climate`, default 0.2, or
+  `log_odds`) raises the decision to speak when the alert is seen;
+  `reactions.reinforcement` (`climate`, off by default) moves the impression of the climate
+  towards 1 once per episode, fully for authors and by `bystander_share` for the others.
+- `personality: fixed` gives every member a `proxy_sensitivity` and a
+  `reward_sensitivity` (1 by default).
+- Outputs: table `proxy_states` (empty without proxy); columns `alert_seen`,
+  `reward_seen`, `reward_role` and `decision_climate` in `consultations`, sensitivities in
+  `agents`, exposure to the proxy and time in each state in the summaries.
+- Example file `examples/configs/article_control.yaml` (the control condition of
+  `article.yaml`).
+- Reference runs of `article.yaml` and `article_control.yaml` (seed 42), compared at every
+  test run; update them on purpose with `uv run python -m tests.regression.reference_runs`.
+- Public API: the extension points `affective_proxy`, `proxy_trigger`,
+  `personality_mapper`, `courage` and `reinforcement` and their protocols.
+
 - Short forms of components (ADR-0018): a component whose settings keep their defaults
   can be written by its name alone (`perception: shared`), also inside components and in
   presets; it keeps the settings the preset gives to the same component.
@@ -102,6 +124,16 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Continuous integration on GitHub Actions (lint, types, layer rules, tests on Python
   3.12 to 3.15, documentation build).
 - Sphinx documentation with MyST and numpydoc, including the Architecture Decision
-  Records 0001 to 0018.
+  Records 0001 to 0019.
 - README: current status, how to run the example model, and BibTeX entries for the
   software and the paper.
+
+### Changed
+
+- **The `article` preset now includes the proxy GASP** (participation trigger, threshold
+  0.5). Add `proxy: none` to a file that uses it to run the control condition, which gives
+  the same results as before.
+- Extension API: the perception protocol has a new method `keeps_impression()`;
+  `ModelDefinition.checks` may raise `ConfigError` for settings that cannot work together.
+- Error messages say "an" before names starting with a vowel ("choose an
+  affective_proxy").

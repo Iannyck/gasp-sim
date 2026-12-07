@@ -1,6 +1,7 @@
 # ADR-0017: GASP model, control condition (team, climate, decisions to speak)
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-0019 (the `article` preset includes the proxy; its
+  control condition is `article` with `proxy: none`)
 - **Date:** 2026-11-14
 - **Amends:** ADR-0014 (presets and run length), ADR-0016 (model checks)
 - **Related:** ADR-0002 and ADR-0010 (random streams), ADR-0003 and ADR-0007 (time and

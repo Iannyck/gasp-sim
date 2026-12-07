@@ -1,0 +1,9 @@
+run_id,tick,day,minutes,agent,psychological_safety,initial_impression,proxy_sensitivity,reward_sensitivity
+article,0,0,0,0,0.717073848816138,,1.0,1.0
+article,0,0,0,1,0.6157464084706689,,1.0,1.0
+article,0,0,0,2,0.9857370397342174,,1.0,1.0
+article,0,0,0,3,0.4175332906875797,,1.0,1.0
+article,0,0,0,4,0.8337003430391373,,1.0,1.0
+article,0,0,0,5,0.002300517732701679,,1.0,1.0
+article,0,0,0,6,0.8167067667609682,,1.0,1.0
+article,0,0,0,7,0.975987086069966,,1.0,1.0

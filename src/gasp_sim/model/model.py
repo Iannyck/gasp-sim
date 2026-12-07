@@ -1,15 +1,19 @@
-"""The GASP model: team, team channel, climate and decisions to speak (ODD sections 2 to 7).
+"""The GASP model: team, team channel, climate, proxy and decisions to speak (ODD 2 to 7).
 
-Version of step 6.1: the control condition (no proxy). At each consultation a member reads
-messages of the team channel (reading habit), perceives a climate (climate perception),
-and speaks with a probability that depends on their psychological safety and on that
-climate (expression probability). After the consultations of a tick, the climate of the
-team is updated from the participation in the channel (climate rule).
+At each consultation a member reads messages of the team channel (reading habit),
+perceives a climate (climate perception), reacts to the signal of the affective proxy, and
+speaks with a probability that depends on their psychological safety and on the climate
+with which they decide (expression probability). After the consultations of a tick, the
+climate of the team is updated from the participation in the channel (climate rule).
 
 Order within a tick (ODD section 3): at the first tick of a day, the consultations of the
-day are scheduled; then the members who consult decide, all from what was visible before
-the tick (synchronous perception); their messages become visible from the next tick;
-finally the climate of the team is updated.
+day are scheduled; then the proxy, if it is evaluated at this tick, looks at the messages
+written before the tick and updates its state and signal; then the members who consult
+decide, all from what was visible before the tick (synchronous perception); their messages
+become visible from the next tick; finally the climate of the team is updated.
+
+Within a consultation (ADR-0019): perception, then reinforcement by the reward (once per
+episode), then courage from the alert, then the decision.
 
 The model is built from components; :mod:`gasp_sim.model.config` builds it from a
 configuration file.
@@ -30,21 +34,38 @@ from gasp_sim.model._time import ticks_of
 from gasp_sim.model.climate import ClimateRule
 from gasp_sim.model.distributions import Distribution
 from gasp_sim.model.expression import ExpressionProbability, SpeakerView
-from gasp_sim.model.observations import AgentDescribed, ClimateUpdated, Consulted, MessagePosted
+from gasp_sim.model.observations import (
+    AgentDescribed,
+    ClimateUpdated,
+    Consulted,
+    MessagePosted,
+    ProxyEvaluated,
+)
 from gasp_sim.model.perception import ClimatePerception
+from gasp_sim.model.personality import FixedPersonality, PersonalityMapper
+from gasp_sim.model.proxy import AffectiveProxy, NoProxy, ProxyState
+from gasp_sim.model.reactions import (
+    AUTHOR,
+    BYSTANDER,
+    ClimateCourage,
+    ClimateReinforcement,
+    Courage,
+    Reinforcement,
+)
 from gasp_sim.model.reading import ReadingHabit
 from gasp_sim.model.rhythms import WorkRhythm
 
 __all__ = ["GENERIC", "STREAMS", "Consultation", "GaspModel", "Message"]
 
 #: Random streams of the model (ADR-0002, ADR-0010). Identifiers are permanent: never
-#: change or reuse one. Reserved for later steps: 0 ``init`` (team), 1 ``proxy`` (team),
-#: 4 ``tasks`` (per agent), 7 ``personality`` (per agent).
+#: change or reuse one. Reserved for later steps: 0 ``init`` (team), 1 ``proxy`` (team,
+#: for proxies that draw), 4 ``tasks`` (per agent).
 STREAMS = (
     StreamSpec("rhythm", 2, StreamScope.AGENT),
     StreamSpec("speech", 3, StreamScope.AGENT),
     StreamSpec("traits", 5, StreamScope.AGENT),
     StreamSpec("perception", 6, StreamScope.AGENT),
+    StreamSpec("personality", 7, StreamScope.AGENT),
 )
 
 #: Type of the single message type of step 6.1 (and of the ``article`` preset).
@@ -73,7 +94,23 @@ class _Member:
 
     safety: float
     impression: float | None
+    proxy_sensitivity: float
+    reward_sensitivity: float
     previous: int | None = None
+    last_spoke: int | None = None
+    rewarded_episode: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _ChannelActivity:
+    """What the proxy perceives of the team channel: who wrote, and when."""
+
+    channel: DeferredLog[Message]
+    team_size: int
+
+    def senders_since(self, tick: int) -> frozenset[int]:
+        """Return the members who wrote a visible message at or after ``tick``."""
+        return frozenset(entry.item.sender for entry in self.channel.visible_since(tick))
 
 
 class GaspModel:
@@ -97,6 +134,14 @@ class GaspModel:
         Update rule of the climate of the team (and, by default, of impressions).
     expression : ExpressionProbability
         Probability of speaking.
+    proxy : AffectiveProxy, optional
+        The affective proxy (default: none, the control condition).
+    personality : PersonalityMapper, optional
+        Traits of the members (default: every sensitivity at 1).
+    courage : Courage, optional
+        Reaction to the alert of the proxy (default: decision climate raised by 0.2).
+    reinforcement : Reinforcement, optional
+        Reaction to the reward of the proxy (default: none).
     initial_climate : float, optional
         Climate of the team before the first update (default 0.5, neutral).
     participation_window_hours : float, optional
@@ -109,7 +154,8 @@ class GaspModel:
     Raises
     ------
     ValueError
-        If the team has fewer than two members or a value is out of range.
+        If the team has fewer than two members, a value is out of range, or the
+        reinforcement is active with a perception that keeps no impression.
     """
 
     def __init__(
@@ -123,6 +169,10 @@ class GaspModel:
         perception: ClimatePerception,
         climate_rule: ClimateRule,
         expression: ExpressionProbability,
+        proxy: AffectiveProxy | None = None,
+        personality: PersonalityMapper | None = None,
+        courage: Courage | None = None,
+        reinforcement: Reinforcement | None = None,
         initial_climate: float = 0.5,
         participation_window_hours: float = 0.5,
         grid: TimeGrid | None = None,
@@ -131,6 +181,14 @@ class GaspModel:
         if team_size < 2:
             raise ValueError(f"team_size must be at least 2, got {team_size}.")
         _check_unit("initial_climate", initial_climate)
+        reinforcement = reinforcement if reinforcement is not None else ClimateReinforcement()
+        if reinforcement.active() and not perception.keeps_impression():
+            raise ValueError(
+                "The reinforcement by the reward of the proxy changes the impression of each "
+                "member, but the perception keeps none (for example 'shared'): set its weight "
+                "to 0 or use a perception with an impression of one's own "
+                "('individual_memory')."
+            )
         self.team_size = team_size
         self.grid = grid if grid is not None else TimeGrid()
         self.rhythm = rhythm
@@ -138,25 +196,29 @@ class GaspModel:
         self.perception = perception
         self.climate_rule = climate_rule
         self.expression = expression
+        self.proxy = proxy if proxy is not None else NoProxy()
+        self.courage = courage if courage is not None else ClimateCourage(0.2)
+        self.reinforcement = reinforcement
+        personality = personality if personality is not None else FixedPersonality()
         self.streams = RandomStreams(seed=seed, specs=STREAMS, mode=mode)
         self.window = ticks_of(participation_window_hours, self.grid)
         if self.window < 1:
             raise ValueError("participation_window_hours must be at least one tick.")
         self.climate = initial_climate
         self.channel = DeferredLog[Message]("team_channel")
+        self.proxy_state: ProxyState | None = self.proxy.initial_state()
+        self._activity = _ChannelActivity(self.channel, team_size)
+        self._proxy_period = self.proxy.period_ticks(self.grid)
+        if self._proxy_period < 1:
+            raise ValueError("The evaluation period of the proxy must be at least one tick.")
         self._messages = 0
         self._last_update: int | None = None
         self._members = [
-            _Member(
-                safety=_check_unit(
-                    "psychological safety", safety.draw(self.streams.agent("traits", agent))
-                ),
-                impression=perception.initial_impression(self.streams.agent("perception", agent)),
-            )
-            for agent in range(team_size)
+            self._new_member(agent, safety, perception, personality) for agent in range(team_size)
         ]
         self.simulation = Simulation(
             phases=[
+                FunctionPhase("proxy", self._evaluate_proxy),
                 FunctionPhase("consultations", self._consult),
                 FunctionPhase("climate", self._update_climate),
             ],
@@ -166,13 +228,40 @@ class GaspModel:
             logs=[self.channel],
         )
 
+    def _new_member(
+        self,
+        agent: int,
+        safety: Distribution,
+        perception: ClimatePerception,
+        personality: PersonalityMapper,
+    ) -> _Member:
+        """Draw the state of member ``agent`` at the start of the run."""
+        traits = personality.traits(agent, self.streams.agent("personality", agent))
+        return _Member(
+            safety=_check_unit(
+                "psychological safety", safety.draw(self.streams.agent("traits", agent))
+            ),
+            impression=perception.initial_impression(self.streams.agent("perception", agent)),
+            proxy_sensitivity=_check_unit("proxy sensitivity", traits.proxy_sensitivity),
+            reward_sensitivity=_check_unit("reward sensitivity", traits.reward_sensitivity),
+        )
+
     # ----------------------------------------------------------------- phases
 
     def _start_day(self, context: StepContext) -> None:
         """Describe the members (first tick only) and schedule the day's consultations."""
         if context.tick == 0:
             for agent, member in enumerate(self._members):
-                context.publish(AgentDescribed(0, agent, member.safety, member.impression))
+                context.publish(
+                    AgentDescribed(
+                        0,
+                        agent,
+                        member.safety,
+                        member.impression,
+                        member.proxy_sensitivity,
+                        member.reward_sensitivity,
+                    )
+                )
         for agent in range(self.team_size):
             ticks = self.rhythm.consultations_of_day(
                 agent, self.grid, self.streams.agent("rhythm", agent)
@@ -185,10 +274,32 @@ class GaspModel:
                     )
                 context.schedule(Consultation(agent), at=context.tick + tick_of_day)
 
+    def _evaluate_proxy(self, context: StepContext) -> None:
+        """At its evaluation ticks, the proxy looks at the messages written before the tick."""
+        state = self.proxy_state
+        tick = context.tick
+        if state is None or tick % self._proxy_period:
+            return
+        state = self.proxy.evaluate(state, self._activity, tick=tick, grid=self.grid)
+        self.proxy_state = state
+        context.publish(
+            ProxyEvaluated(
+                tick,
+                state.name,
+                state.signal.alert,
+                state.signal.reward,
+                state.episode,
+                state.active,
+            )
+        )
+
     def _consult(self, context: StepContext) -> None:
-        """Each consulting member reads, perceives and decides whether to speak."""
+        """Each consulting member reads, perceives, reacts to the proxy and decides."""
         tick = context.tick
         visible = self.channel.visible
+        state = self.proxy_state
+        alert = state is not None and state.signal.alert
+        reward = state is not None and state.signal.reward
         for event in context.events_of_type(Consultation):
             agent = event.agent
             member = self._members[agent]
@@ -210,11 +321,42 @@ class GaspModel:
                 rule=self.climate_rule,
             )
             perceived_climate = _check_unit("perceived climate", perceived.climate)
+            impression = perceived.impression
+            role = None
+            if state is not None and reward and member.rewarded_episode != state.episode:
+                # Reinforcement: once per episode, before the decision (ADR-0019).
+                author = member.last_spoke is not None and (
+                    state.episode_start is not None and member.last_spoke >= state.episode_start
+                )
+                role = AUTHOR if author else BYSTANDER
+                member.rewarded_episode = state.episode
+                if impression is not None:
+                    reinforced = _check_unit(
+                        "reinforced impression",
+                        self.reinforcement.reinforce(
+                            impression, author=author, sensitivity=member.reward_sensitivity
+                        ),
+                    )
+                    # The perceived climate rises by as much as the impression.
+                    perceived_climate = _check_unit(
+                        "perceived climate", perceived_climate + (reinforced - impression)
+                    )
+                    impression = reinforced
+            decision_climate = _check_unit(
+                "decision climate",
+                self.courage.decision_climate(
+                    perceived_climate, alert=alert, sensitivity=member.proxy_sensitivity
+                ),
+            )
             probability = _check_unit(
                 f"probability of speaking of member {agent}",
-                self.expression.probability(SpeakerView(member.safety, perceived_climate)),
+                self.courage.probability(
+                    self.expression.probability(SpeakerView(member.safety, decision_climate)),
+                    alert=alert,
+                    sensitivity=member.proxy_sensitivity,
+                ),
             )
-            # One draw per consultation; the member speaks if r ≤ P (equation 1 of the
+            # One draw per consultation; the member speaks if r <= P (equation 1 of the
             # article).
             spoke = bool(context.streams.agent("speech", agent).random() <= probability)
             context.publish(
@@ -225,6 +367,10 @@ class GaspModel:
                     read_minutes=(tick - reading.start_tick) * self.grid.tick_minutes,
                     observed_participation=observed,
                     perceived_climate=perceived_climate,
+                    alert_seen=alert if state is not None else None,
+                    reward_seen=reward if state is not None else None,
+                    reward_role=role,
+                    decision_climate=decision_climate,
                     probability=probability,
                     spoke=spoke,
                 )
@@ -234,7 +380,8 @@ class GaspModel:
                 self._messages += 1
                 self.channel.append(message)
                 context.publish(MessagePosted(tick, message.number, agent, GENERIC))
-            member.impression = perceived.impression
+                member.last_spoke = tick
+            member.impression = impression
             member.previous = tick
 
     def _update_climate(self, context: StepContext) -> None:
