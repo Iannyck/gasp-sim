@@ -62,6 +62,12 @@ class Perceived:
 class ClimatePerception(Protocol):
     """Gives the climate perceived by a member at a consultation (``climate_perception``)."""
 
+    def keeps_impression(self) -> bool:
+        """Whether each member keeps an impression of their own between consultations.
+
+        The reinforcement by the reward of the proxy changes this impression; it needs one.
+        """
+
     def initial_impression(self, rng: np.random.Generator) -> float | None:
         """Return the impression of a member before their first consultation, if any.
 
@@ -147,6 +153,10 @@ class IndividualMemoryParameters(ComponentParameters):
 class SharedPerception:
     """Perceive the climate of the team; no impression, no draw."""
 
+    def keeps_impression(self) -> bool:
+        """Return ``False``."""
+        return False
+
     def initial_impression(self, rng: np.random.Generator) -> float | None:
         """Return ``None``."""
         return None
@@ -171,6 +181,10 @@ class IndividualMemoryPerception:
     initial_mean: float
     initial_sd: float
     inertia_hours: float | None
+
+    def keeps_impression(self) -> bool:
+        """Return ``True``."""
+        return True
 
     def initial_impression(self, rng: np.random.Generator) -> float | None:
         """Draw the initial impression (beta distribution)."""

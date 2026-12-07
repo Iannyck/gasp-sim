@@ -1,11 +1,14 @@
-# GASP model: setting of the simulation of the article (control condition, no proxy yet).
+# GASP model: setting of the simulation of the article, with the affective proxy GASP.
 #
 # The preset "article" is an independent re-implementation of the simulation described in
 # the article (Vy, Imbeau & Bouchard, IEEE GEM 2026): 8 members, 100 consultation cycles of
 # 30 minutes (50 working hours), psychological safety drawn uniformly in [0, 1], a neutral
-# initial climate perceived by everyone. What the article does not publish (the formula of
-# the probability of speaking, the update of the climate) is filled with documented
-# modelling assumptions (ADR-0017).
+# initial climate perceived by everyone, and the dog GASP, which becomes sad when fewer than
+# half of the members wrote during the last cycle. What the article does not publish (the
+# formula of the probability of speaking, the update of the climate, the effect of the dog)
+# is filled with documented modelling assumptions (ADR-0017, ADR-0019).
+#
+# The control condition is the same file with "proxy: none": see article_control.yaml.
 #
 #   uv run gasp-sim validate examples/configs/article.yaml --resolved   # every setting
 #   uv run gasp-sim run examples/configs/article.yaml                   # records in results/

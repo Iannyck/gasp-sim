@@ -50,11 +50,16 @@ def test_every_extension_point_has_its_built_in_components() -> None:
         if isinstance(point, ExtensionPoint)
     }
     assert names == {
+        "affective_proxy": ("gasp", "none"),
         "climate_perception": ("individual_memory", "shared"),
         "climate_rule": ("ema", "threshold"),
+        "courage": ("climate", "log_odds"),
         "distribution": ("beta", "constant", "uniform"),
         "expression_probability": ("linear", "logistic"),
+        "personality_mapper": ("fixed",),
+        "proxy_trigger": ("participation", "silence"),
         "reading_habit": ("last_messages", "recent", "unread"),
+        "reinforcement": ("climate",),
         "work_rhythm": ("synchronous",),
     }
     assert [preset.name for preset in registry.presets] == ["article", "article_threshold"]

@@ -95,6 +95,13 @@ def test_the_default_model_is_gasp(tmp_path: Path) -> None:
     assert lines[3].startswith("  mean_participation: 0.")
 
 
+def test_errors_of_the_model_checks_are_reported_by_validate(tmp_path: Path) -> None:
+    text = "preset: article\nseed: 1\nreactions: {reinforcement: {type: climate, weight: 0.5}}\n"
+    code, output, errors = invoke(["validate", str(write(tmp_path, text))], app)
+    assert (code, output) == (1, "")
+    assert "reactions → reinforcement: the reinforcement changes the impression" in errors
+
+
 # --------------------------------------------------------------------------- validate
 
 

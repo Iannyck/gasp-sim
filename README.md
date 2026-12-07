@@ -6,10 +6,10 @@ Python agent-based simulator testing whether a gamified affective social proxy (
 virtual pet) can break the spiral of silence in remote Agile teams. Configurable without
 coding, extensible by developers.
 
-> **Status: pre-alpha.** The GASP model runs in its control condition (team, climate and
-> decisions to speak, without the affective proxy yet), from a configuration file and the
-> `gasp-sim` command. The proxy, personalities, typed messages and tasks are being written;
-> no comparison between conditions can be run yet.
+> **Status: pre-alpha.** The GASP model runs with the affective proxy GASP and in its
+> control condition (team, climate, decisions to speak, the dog and the reactions of the
+> members), from a configuration file and the `gasp-sim` command. Personalities, typed
+> messages and tasks are being written; batches of runs come later.
 
 ## Background
 
@@ -34,24 +34,30 @@ To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Quick start (no coding required)
 
-A run is described by a configuration file (YAML). Two commented examples are in
+A run is described by a configuration file (YAML). Three commented examples are in
 [`examples/configs`](examples/configs/):
 
-- `article.yaml`: the setting of the article's simulation (independent re-implementation:
-  8 members, 50 working hours, consultations every 30 minutes);
+- `article.yaml`: the setting of the article's simulation, with the dog GASP (independent
+  re-implementation: 8 members, 50 working hours, consultations every 30 minutes);
+- `article_control.yaml`: the same setting without the dog (`proxy: none`), the control
+  condition; with the same seed, both files give the same team and the same draws;
 - `default.yaml`: every setting of the model with its default value and what it means.
 
 ```bash
 uv run gasp-sim validate examples/configs/default.yaml             # check a file
 uv run gasp-sim validate examples/configs/default.yaml --resolved  # every setting
 uv run gasp-sim run examples/configs/article.yaml                  # run and record
+uv run gasp-sim run examples/configs/article_control.yaml          # control condition
 ```
 
 `gasp-sim run` creates a new directory in `results/` with the resolved configuration, a
 manifest describing the run and every column, the tables (one row per consultation,
-message and update of the climate) and the summaries (per working day, per run and per
-member), in CSV. The modelling assumptions are described in
-[`docs/adr/0017-gasp-model-control-condition.md`](docs/adr/0017-gasp-model-control-condition.md).
+message, update of the climate and evaluation of the proxy) and the summaries (per working
+day, per run and per member), in CSV. The modelling assumptions are described in
+[`docs/adr/0017-gasp-model-control-condition.md`](docs/adr/0017-gasp-model-control-condition.md)
+(team, climate, decision to speak) and
+[`docs/adr/0019-gasp-proxy-and-reactions.md`](docs/adr/0019-gasp-proxy-and-reactions.md)
+(the proxy and the reactions of the members).
 
 An example model for developers, with no scientific value, shows the engine on its own:
 see [`examples/toy_chatter`](examples/toy_chatter/README.md).

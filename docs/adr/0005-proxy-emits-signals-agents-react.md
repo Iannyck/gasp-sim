@@ -1,6 +1,7 @@
 # ADR-0005: A single replaceable proxy that emits signals; agents react to them
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-0019 (courage and reinforcement as separate extension
+  points; the reinforcement lasts beyond the consultation)
 - **Date:** 2026-11-03 (single replaceable proxy, absent in control); 2026-11-04 (signals and agent reactions)
 - **Related:** ODD §2.2, §7.4, §7.5; ADR-0004, ADR-0006
 

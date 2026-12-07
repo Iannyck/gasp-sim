@@ -1,0 +1,13 @@
+# GASP model: setting of the simulation of the article, control condition (no proxy).
+#
+# Same setting as article.yaml, without the affective proxy. With the same seed, both files
+# give the same team and the same random draws: the difference between their results is
+# due to the proxy only (paired comparison, ADR-0019).
+#
+#   uv run gasp-sim run examples/configs/article_control.yaml
+#   uv run gasp-sim run examples/configs/article.yaml
+
+preset: article
+seed: 42
+
+proxy: none

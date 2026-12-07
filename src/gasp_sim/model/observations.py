@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-__all__ = ["AgentDescribed", "ClimateUpdated", "Consulted", "MessagePosted"]
+__all__ = ["AgentDescribed", "ClimateUpdated", "Consulted", "MessagePosted", "ProxyEvaluated"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,6 +28,20 @@ class AgentDescribed:
             "description": (
                 "Impression of the climate before the first consultation (perception "
                 "'individual_memory'); empty when members perceive the climate of the team."
+            ),
+            "unit": "1",
+        }
+    )
+    proxy_sensitivity: float = field(
+        metadata={
+            "description": "Sensitivity of the member to the alert of the proxy (courage).",
+            "unit": "1",
+        }
+    )
+    reward_sensitivity: float = field(
+        metadata={
+            "description": (
+                "Sensitivity of the member to the reward of the proxy (reinforcement)."
             ),
             "unit": "1",
         }
@@ -59,7 +73,47 @@ class Consulted:
         }
     )
     perceived_climate: float = field(
-        metadata={"description": "Climate perceived and used to decide.", "unit": "1"}
+        metadata={
+            "description": (
+                "Climate perceived at this consultation, after the reinforcement by the reward "
+                "of the proxy, if any."
+            ),
+            "unit": "1",
+        }
+    )
+    alert_seen: bool | None = field(
+        metadata={
+            "description": (
+                "Whether the proxy gave its alert at this consultation (dog waiting); empty "
+                "without proxy."
+            )
+        }
+    )
+    reward_seen: bool | None = field(
+        metadata={
+            "description": (
+                "Whether the proxy gave its reward at this consultation (dog celebrating); "
+                "empty without proxy."
+            )
+        }
+    )
+    reward_role: str | None = field(
+        metadata={
+            "description": (
+                "'author' or 'bystander' at the consultation where the reward of an episode is "
+                "applied to the member (author: wrote since the start of the episode); empty "
+                "otherwise."
+            )
+        }
+    )
+    decision_climate: float = field(
+        metadata={
+            "description": (
+                "Climate with which the member decided: the perceived climate, raised by "
+                "courage when the alert is seen."
+            ),
+            "unit": "1",
+        }
     )
     probability: float = field(
         metadata={"description": "Probability of speaking at this consultation.", "unit": "1"}
@@ -95,4 +149,37 @@ class ClimateUpdated:
     )
     climate: float = field(
         metadata={"description": "Climate of the team after the update.", "unit": "1"}
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class ProxyEvaluated:
+    """The proxy was evaluated (at every evaluation tick; never without proxy)."""
+
+    tick: int
+    state: str = field(
+        metadata={
+            "description": (
+                "State of the proxy after the evaluation; for GASP 'napping', 'waiting' (sad) "
+                "or 'celebrating' (happy)."
+            )
+        }
+    )
+    alert: bool = field(metadata={"description": "Whether the proxy gives its alert."})
+    reward: bool = field(metadata={"description": "Whether the proxy gives its reward."})
+    episode: int | None = field(
+        metadata={
+            "description": (
+                "Number of the current episode, from 0 (an episode starts with each alert "
+                "after a time without alert); empty before the first one."
+            )
+        }
+    )
+    active: bool = field(
+        metadata={
+            "description": (
+                "Whether the proxy could react (false before it has observed a full window, "
+                "or before 'start_after_hours')."
+            )
+        }
     )

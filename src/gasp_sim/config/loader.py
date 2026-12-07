@@ -566,12 +566,12 @@ def _message(
         assert slot is not None  # pydantic reports these errors at a slot
         available = ", ".join(sorted(slot.members))
         if kind == "union_tag_not_found":
-            return f"missing 'type': choose a {slot.point.name} among: {available}"
+            return f"missing 'type': choose {_a(slot.point.name)} among: {available}"
         return f"unknown {slot.point.name} {_show(context['tag'])}; available: {available}"
     if slot is not None and kind in _TYPES:
         available = ", ".join(sorted(slot.members))
         return (
-            f"must be the name of a {slot.point.name} or a group of settings with 'type' "
+            f"must be the name of {_a(slot.point.name)} or a group of settings with 'type' "
             f"(got {_show(value)}); available: {available}" + _hint("string_type", value)
         )
     if kind in _BOUNDS:
@@ -605,6 +605,11 @@ def _hint(kind: str, value: object) -> str:
     if kind == "string_type" and isinstance(value, bool):
         return "; YAML reads yes/no/on/off as true/false: put the text in quotes"
     return ""
+
+
+def _a(name: str) -> str:
+    """Return ``name`` after the indefinite article: ``a greeter``, ``an affective_proxy``."""
+    return f"{'an' if name[:1] in 'aeiou' else 'a'} {name}"
 
 
 def _show(value: object) -> str:

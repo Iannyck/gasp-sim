@@ -1,0 +1,58 @@
+# Resolved configuration: every setting, including defaults.
+preset: article
+plugins: []
+seed: 42
+days: null
+hours: 50.0
+stream_mode: named
+time:
+  tick_minutes: 5
+  day_hours: 8.0
+recording:
+  level: full
+  window_hours: 8.0
+team_size: 8
+psychological_safety:
+  type: uniform
+  low: 0.0
+  high: 1.0
+rhythm:
+  type: synchronous
+  period_hours: 0.5
+reading:
+  type: recent
+  hours: 0.5
+perception:
+  type: shared
+initial_climate: 0.5
+participation_window_hours: 0.5
+climate_rule:
+  type: ema
+  inertia_hours: 0.5
+expression:
+  type: logistic
+  intercept: -0.5
+  safety_weight: 2.0
+  climate_weight: 2.0
+personality:
+  type: fixed
+  proxy_sensitivity: 1.0
+  reward_sensitivity: 1.0
+proxy:
+  type: gasp
+  trigger:
+    type: participation
+    threshold: 0.5
+    window_hours: 0.5
+    resume_margin: 0.0
+  celebrating_hours: 0.5
+  evaluation_period_hours: null
+  start_after_hours: 0.0
+reactions:
+  courage:
+    type: climate
+    weight: 0.2
+  reinforcement:
+    type: climate
+    weight: 0.0
+    bystander_share: 0.0

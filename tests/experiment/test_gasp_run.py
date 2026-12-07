@@ -15,7 +15,13 @@ from gasp_sim.experiment.gasp import (
     ParticipationSummary,
     build_model,
 )
-from gasp_sim.model.observations import AgentDescribed, ClimateUpdated, Consulted, MessagePosted
+from gasp_sim.model.observations import (
+    AgentDescribed,
+    ClimateUpdated,
+    Consulted,
+    MessagePosted,
+    ProxyEvaluated,
+)
 
 
 def write(tmp_path: Path, text: str, name: str = "run.yaml") -> Path:
@@ -50,6 +56,7 @@ def test_article_run_is_recorded(tmp_path: Path) -> None:
         "climate.csv",
         "consultations.csv",
         "messages.csv",
+        "proxy_states.csv",
     ]
     assert sorted(p.name for p in (path / "summary").iterdir()) == [
         "agent_run.csv",
@@ -61,6 +68,8 @@ def test_article_run_is_recorded(tmp_path: Path) -> None:
     messages = rows(path / "tables" / "messages.csv")
     assert len(consultations) == 800
     assert len(climate) == 100
+    # The proxy of the article is evaluated at every tick.
+    assert len(rows(path / "tables" / "proxy_states.csv")) == 600
     [run] = rows(path / "summary" / "run.csv")
     assert int(run["consultations"]) == 800
     assert int(run["messages"]) == len(messages)
@@ -93,7 +102,7 @@ def test_same_configuration_seed_and_identifier_give_identical_files(tmp_path: P
         for item in first.path.rglob("*")
         if item.is_file() and item.name != "manifest.json"
     )
-    assert len(names) == 8
+    assert len(names) == 9
     for name in names:
         assert (first.path / name).read_bytes() == (second.path / name).read_bytes(), name
 
@@ -101,11 +110,13 @@ def test_same_configuration_seed_and_identifier_give_identical_files(tmp_path: P
 def test_participation_summary() -> None:
     summary = ParticipationSummary()
     for agent in range(4):
-        summary.observe(AgentDescribed(0, agent, 0.5, None))
+        summary.observe(AgentDescribed(0, agent, 0.5, None, 1.0, 1.0))
     empty = next(iter(summary.rows(Period(0, 0, 6))))
-    assert empty == ParticipationRow(0, 0, 0.0, None, None, None, None)
-    summary.observe(Consulted(6, 0, 0, 0, None, 0.4, 0.5, True))
-    summary.observe(Consulted(6, 1, 0, 0, None, 0.6, 0.5, False))
+    assert empty == ParticipationRow(
+        0, 0, 0.0, None, None, None, None, None, None, None, None, None, None, None
+    )
+    summary.observe(Consulted(6, 0, 0, 0, None, 0.4, None, None, None, 0.4, 0.5, True))
+    summary.observe(Consulted(6, 1, 0, 0, None, 0.6, None, None, None, 0.6, 0.5, False))
     summary.observe(MessagePosted(6, 0, 0, "generic"))
     summary.observe(ClimateUpdated(6, 0.25, 0.45))
     summary.observe(ClimateUpdated(12, 0.75, 0.55))
@@ -119,9 +130,40 @@ def test_participation_summary() -> None:
         speech_per_consultation=0.5,
         mean_perceived_climate=0.5,
         climate_at_end=0.55,
+        mean_decision_climate=0.5,
+        consultations_with_alert=None,
+        consultations_with_reward=None,
+        speech_with_alert=None,
+        episodes=None,
+        waiting_share=None,
+        celebrating_share=None,
     )
     # The climate at the end of a period without update is the last one seen.
     assert next(iter(summary.rows(Period(2, 18, 24)))).climate_at_end == 0.55
+
+
+def test_participation_summary_with_a_proxy() -> None:
+    summary = ParticipationSummary()
+    for agent in range(2):
+        summary.observe(AgentDescribed(0, agent, 0.5, None, 1.0, 1.0))
+    summary.observe(ProxyEvaluated(0, "napping", False, False, None, False))
+    summary.observe(ProxyEvaluated(1, "waiting", True, False, 0, True))
+    summary.observe(Consulted(1, 0, 0, 0, None, 0.4, True, False, None, 0.6, 0.5, True))
+    summary.observe(Consulted(1, 1, 0, 0, None, 0.4, True, False, None, 0.6, 0.5, False))
+    summary.observe(ProxyEvaluated(2, "celebrating", False, True, 0, True))
+    summary.observe(Consulted(2, 0, 0, 0, None, 0.5, False, True, "author", 0.5, 0.5, False))
+    summary.observe(ProxyEvaluated(3, "waiting", True, False, 1, True))
+    [row] = summary.rows(Period(0, 0, 4))
+    assert row.consultations_with_alert == 2
+    assert row.consultations_with_reward == 1
+    assert row.speech_with_alert == 0.5
+    assert row.mean_decision_climate == pytest.approx((0.6 + 0.6 + 0.5) / 3)
+    assert (row.episodes, row.waiting_share, row.celebrating_share) == (2, 0.5, 0.25)
+    # An episode that goes on is not counted again in the next period.
+    summary.observe(ProxyEvaluated(4, "waiting", True, False, 1, True))
+    [row] = summary.rows(Period(1, 4, 8))
+    assert (row.episodes, row.waiting_share, row.consultations_with_alert) == (0, 1.0, 0)
+    assert row.speech_with_alert is None
 
 
 def test_participation_summary_without_members() -> None:
@@ -131,16 +173,32 @@ def test_participation_summary_without_members() -> None:
 def test_agent_run_summary() -> None:
     summary = AgentRunSummary()
     for agent in range(3):
-        summary.observe(AgentDescribed(0, agent, 0.5, None))
-    summary.observe(Consulted(0, 0, 0, 0, None, 0.5, 0.5, True))
-    summary.observe(Consulted(6, 0, 0, 0, None, 0.5, 0.5, False))
-    summary.observe(Consulted(0, 1, 0, 0, None, 0.5, 0.5, False))
+        summary.observe(AgentDescribed(0, agent, 0.5, None, 1.0, 1.0))
+    summary.observe(Consulted(0, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, True))
+    summary.observe(Consulted(6, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, False))
+    summary.observe(Consulted(0, 1, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, False))
     summary.observe(MessagePosted(0, 0, 0, "generic"))
     summary.observe(ClimateUpdated(0, 0.3, 0.4))
     assert list(summary.rows(Period(0, 0, 12))) == [
-        AgentRunRow(0, 2, 1, 0.5),
-        AgentRunRow(1, 1, 0, 0.0),
-        AgentRunRow(2, 0, 0, None),
+        AgentRunRow(0, 2, 1, 0.5, None, None, None, None),
+        AgentRunRow(1, 1, 0, 0.0, None, None, None, None),
+        AgentRunRow(2, 0, 0, None, None, None, None, None),
+    ]
+
+
+def test_agent_run_summary_with_a_proxy() -> None:
+    summary = AgentRunSummary()
+    for agent in range(2):
+        summary.observe(AgentDescribed(0, agent, 0.5, None, 1.0, 1.0))
+    summary.observe(Consulted(0, 0, 0, 0, None, 0.5, True, False, None, 0.7, 0.5, True))
+    summary.observe(Consulted(0, 1, 0, 0, None, 0.5, True, False, None, 0.7, 0.5, False))
+    summary.observe(Consulted(6, 0, 0, 0, None, 0.5, False, True, "author", 0.5, 0.5, False))
+    summary.observe(Consulted(6, 1, 0, 0, None, 0.5, False, True, "bystander", 0.5, 0.5, False))
+    summary.observe(Consulted(12, 1, 0, 0, None, 0.5, False, True, None, 0.5, 0.5, False))
+    summary.observe(MessagePosted(0, 0, 0, "generic"))
+    assert list(summary.rows(Period(0, 0, 18))) == [
+        AgentRunRow(0, 2, 1, 0.5, 1, 1.0, 1, 0),
+        AgentRunRow(1, 3, 0, 0.0, 1, 0.0, 0, 1),
     ]
 
 
