@@ -132,6 +132,8 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 skip_covered = false
+# Imports needed only by the type checker never run.
+exclude_also = ["if TYPE_CHECKING:"]
 
 # --------------------------------------------------------------------------- import-linter
 # Layer rules from dev-conventions §9.3. Only the unambiguous rules are encoded for now.

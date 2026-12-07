@@ -2,6 +2,8 @@
 #
 # Durations are in working hours: nights and weekends do not exist in the simulation.
 # Every setting below is shown with its default value; leave out those you do not change.
+# A component whose settings keep their defaults can be written by its name alone,
+# for example "perception: shared" instead of a block with "type: shared".
 #
 #   uv run gasp-sim validate examples/configs/default.yaml --resolved
 #   uv run gasp-sim run examples/configs/default.yaml
