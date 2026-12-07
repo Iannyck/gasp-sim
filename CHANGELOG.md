@@ -9,6 +9,16 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Short forms of components (ADR-0018): a component whose settings keep their defaults
+  can be written by its name alone (`perception: shared`), also inside components and in
+  presets; it keeps the settings the preset gives to the same component.
+- Components inside components (ADR-0018): the parameters of a component may contain
+  slots, with the same validation, error locations, preset merging, duration checks,
+  resolved configuration and JSON Schema as at the top level; `Registry.create` builds
+  them first and passes them to the factory.
+- Components and presets cannot be named `yes`, `no`, `on`, `off`, `true`, `false` or
+  `null`, which YAML reads as booleans or null.
+
 - GASP model, control condition (`gasp_sim.model`, ADR-0017): team of 3 to 12 members,
   team channel, reading habits (`recent`, `unread`, `last_messages`), perception of the
   climate (`shared`, `individual_memory`), climate rules (`ema` with an inertia in hours,
@@ -92,6 +102,6 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Continuous integration on GitHub Actions (lint, types, layer rules, tests on Python
   3.12 to 3.15, documentation build).
 - Sphinx documentation with MyST and numpydoc, including the Architecture Decision
-  Records 0001 to 0017.
+  Records 0001 to 0018.
 - README: current status, how to run the example model, and BibTeX entries for the
   software and the paper.

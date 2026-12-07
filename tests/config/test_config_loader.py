@@ -307,12 +307,17 @@ def test_component_errors() -> None:
     assert errors_of(MINIMAL + "greeter: {volume: 2}\n") == [
         "greeter: missing 'type': choose a greeter among: hello, loud"
     ]
-    assert errors_of(MINIMAL + "greeter: loud\n") == [
-        "greeter: must be a group of settings (got 'loud'); to choose this component, write "
-        "'type: loud' on the next line, indented"
+    assert errors_of(MINIMAL + "greeter: shy\n") == [
+        "greeter: unknown greeter 'shy'; available: hello, loud"
     ]
     assert errors_of(MINIMAL + "greeter: 3\n") == [
-        "greeter: must be a group of settings (name: value) (got 3)"
+        "greeter: must be the name of a greeter or a group of settings with 'type' (got 3); "
+        "available: hello, loud"
+    ]
+    assert errors_of(MINIMAL + "greeter: off\n") == [
+        "greeter: must be the name of a greeter or a group of settings with 'type' (got "
+        "false); available: hello, loud; YAML reads yes/no/on/off as true/false: put the text "
+        "in quotes"
     ]
 
 

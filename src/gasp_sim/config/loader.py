@@ -154,16 +154,7 @@ class LoadedConfig[S: RunSettings]:
         the same configuration.
         """
         data = self.config.model_dump(mode="json")
-        for path in self.schema.slots:
-            parent = data
-            for name in path[:-1]:
-                parent = parent[name]
-            selection = parent[path[-1]]
-            # Write the component name first, as people write it.
-            parent[path[-1]] = {
-                RESERVED_COMPONENT_KEY: selection.pop(RESERVED_COMPONENT_KEY),
-                **selection,
-            }
+        _type_first(data, self.schema.slots)
         return data
 
     def to_yaml(self) -> str:
@@ -224,15 +215,24 @@ def parse_config[S: RunSettings](
     ``base_dir`` is the directory of local plugin files.
     """
     raw = _read_yaml(text, origin)
-    registry, raw = _apply_plugins_and_preset(raw, registry, origin, base_dir)
+    registry = _load_plugins(raw, registry, origin, base_dir)
     bound = bind_schema(schema, registry)
+    short: dict[Location, str] = {}
+    preset = _preset_values(raw, registry, bound, origin, short)
+    raw = _expand_short_forms(raw, bound, short, base=preset)
+    if preset is not None:
+        if "days" in raw or "hours" in raw:
+            # The length of a run is one setting, written in days or in hours: when the file
+            # gives it, it replaces the length of the preset in either unit.
+            preset = {key: value for key, value in preset.items() if key not in _LENGTH}
+        raw = merge(preset, raw)
     try:
         config = bound.model.model_validate(raw)
     except ValidationError as error:
         # Durations are still checked, as far as the invalid configuration allows, so that
         # every problem is reported at once.
         errors, rounding = _check_durations(_raw_durations(bound, raw), _raw_grid(raw))
-        issues = _validation_issues(error, bound)
+        issues = _validation_issues(error, bound, short)
         # The length rule runs only once every setting is valid; report it now anyway.
         length = run_length_problem(raw.get("days"), raw.get("hours"))
         if length is not None and ConfigIssue((), length) not in issues:
@@ -361,9 +361,10 @@ def _normalise(value: Any) -> Any:
 _LENGTH = ("days", "hours")
 
 
-def _apply_plugins_and_preset(
-    raw: dict[str, Any], registry: Registry, origin: str, base_dir: Path | None
-) -> tuple[Registry, dict[str, Any]]:
+def _load_plugins(
+    raw: Mapping[str, Any], registry: Registry, origin: str, base_dir: Path | None
+) -> Registry:
+    """Load the local plugins of a file into a copy of ``registry``."""
     errors: list[ConfigIssue] = []
     registry = registry.copy()
     plugins = raw.get("plugins", ())
@@ -377,54 +378,145 @@ def _apply_plugins_and_preset(
                 registry.load_plugin(reference, base_dir=base_dir)
             except PluginError as error:
                 errors.append(ConfigIssue(("plugins", index), _lower_first(str(error))))
-    preset_name = raw.get("preset")
-    if isinstance(preset_name, str) and not errors:
-        try:
-            preset = registry.preset(preset_name)
-        except UnknownNameError as error:
-            errors.append(ConfigIssue(("preset",), _lower_first(str(error))))
-        else:
-            values = _normalise(preset.values)
-            if "days" in raw or "hours" in raw:
-                # The length of a run is one setting, written in days or in hours: when the
-                # file gives it, it replaces the length of the preset in either unit.
-                values = {key: value for key, value in values.items() if key not in _LENGTH}
-            raw = merge(values, raw)
     if errors:
         raise ConfigError(origin, errors)
-    return registry, raw
+    return registry
+
+
+def _preset_values(
+    raw: Mapping[str, Any],
+    registry: Registry,
+    bound: BoundSchema[Any],
+    origin: str,
+    short: dict[Location, str],
+) -> dict[str, Any] | None:
+    """Return the values of the preset chosen by the file, short forms expanded, if any."""
+    preset_name = raw.get("preset")
+    if not isinstance(preset_name, str):
+        return None
+    try:
+        preset = registry.preset(preset_name)
+    except UnknownNameError as error:
+        raise ConfigError(origin, [ConfigIssue(("preset",), _lower_first(str(error)))]) from None
+    return _expand_short_forms(_normalise(preset.values), bound, short)
+
+
+# --------------------------------------------------------------------------- short forms
+
+
+def _expand_short_forms(
+    data: Mapping[str, Any],
+    bound: BoundSchema[Any],
+    short: dict[Location, str],
+    *,
+    base: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Write every component chosen by its name alone as a block (ADR-0018).
+
+    ``proxy: none`` becomes ``proxy: {type: none}``, in the schema and inside components.
+    This happens before the preset is merged, so that a short form keeps the parameters
+    that the preset gives to the same component. ``base`` holds the (expanded) values of
+    the preset: a block of the file that does not repeat the name of its component takes
+    it from there. The locations written in short form are added to ``short``, with the
+    name of their component.
+    """
+
+    def walk(
+        values: Mapping[str, Any],
+        section: type[ConfigSection],
+        scope: Mapping[tuple[str, ...], SlotBinding],
+        relative: tuple[str, ...],
+        location: Location,
+        under: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        result = dict(values)
+        for name, value in values.items():
+            here, inner = (*location, name), (*relative, name)
+            below = under.get(name)
+            below = below if isinstance(below, Mapping) else {}
+            binding = scope.get(inner)
+            if binding is not None:
+                if isinstance(value, str):
+                    short[here] = value
+                    value = {RESERVED_COMPONENT_KEY: value}
+                if isinstance(value, Mapping):
+                    tag = value.get(RESERVED_COMPONENT_KEY, below.get(RESERVED_COMPONENT_KEY))
+                    member = binding.members.get(tag) if isinstance(tag, str) else None
+                    if member is not None:
+                        value = walk(value, member, binding.slots_of(str(tag)), (), here, below)
+                result[name] = value
+                continue
+            info = section.model_fields.get(name)
+            annotation = info.annotation if info is not None else None
+            if (
+                isinstance(value, Mapping)
+                and isinstance(annotation, type)
+                and issubclass(annotation, ConfigSection)
+            ):
+                result[name] = walk(value, annotation, scope, inner, here, below)
+        return result
+
+    return walk(data, bound.model, bound.slots, (), (), base or {})
+
+
+def _type_first(data: dict[str, Any], slots: Mapping[tuple[str, ...], SlotBinding]) -> None:
+    """Write the name of every component first, as people write it, also inside components."""
+    for path, binding in slots.items():
+        parent = data
+        for name in path[:-1]:
+            parent = parent[name]
+        selection = parent[path[-1]]
+        tag = selection.pop(RESERVED_COMPONENT_KEY)
+        parent[path[-1]] = {RESERVED_COMPONENT_KEY: tag, **selection}
+        _type_first(parent[path[-1]], binding.slots_of(tag))
 
 
 # --------------------------------------------------------------------------- validation errors
 
 
-def _validation_issues(error: ValidationError, bound: BoundSchema[Any]) -> list[ConfigIssue]:
+def _validation_issues(
+    error: ValidationError, bound: BoundSchema[Any], short: Mapping[Location, str]
+) -> list[ConfigIssue]:
     issues = []
     for detail in error.errors(include_url=False):
-        path, section = _resolve(detail["loc"], bound)
-        issues.append(ConfigIssue(path, _message(detail, path, section, bound)))
+        path, section, slot = _resolve(detail["loc"], bound)
+        message = _message(detail, path, section, slot)
+        component = short.get(path[:-1])
+        if detail["type"] == "missing" and component is not None:
+            message += (
+                f"; '{path[-2]}: {component}' is written in short form, which needs a default "
+                f"for every setting: write it as a block with 'type: {component}' and this "
+                "setting"
+            )
+        issues.append(ConfigIssue(path, message))
     return issues
 
 
 def _resolve(
     loc: tuple[str | int, ...], bound: BoundSchema[Any]
-) -> tuple[Location, type[ConfigSection] | None]:
-    """Clean a pydantic location and find the section holding its last setting.
+) -> tuple[Location, type[ConfigSection] | None, SlotBinding | None]:
+    """Clean a pydantic location; find the section holding its last setting, and its slot.
 
     Pydantic inserts the name of the selected component right after the location of a
-    component slot; it is removed. The section is used to suggest names of settings.
+    component slot; it is removed. The section is used to suggest names of settings. The
+    slot is that of the location itself, if it is one (also inside components).
     """
     path: list[str | int] = []
     section: type[ConfigSection] | None = bound.model
     parent: type[ConfigSection] | None = bound.model
+    scope: Mapping[tuple[str, ...], SlotBinding] = bound.slots
+    relative: list[str | int] = []
     expected_tag: SlotBinding | None = None
     for item in loc:
         if expected_tag is not None and isinstance(item, str) and item in expected_tag.members:
             section = expected_tag.members[item]
+            # Slots inside this component are relative to it.
+            scope, relative = expected_tag.slots_of(item), []
             expected_tag = None
             continue
         path.append(item)
-        expected_tag = bound.slots.get(tuple(str(part) for part in path))
+        relative.append(item)
+        expected_tag = scope.get(tuple(str(part) for part in relative))
         field = section.model_fields.get(str(item)) if section is not None else None
         annotation = field.annotation if field is not None else None
         parent = section
@@ -432,7 +524,7 @@ def _resolve(
             section = annotation
         else:
             section = None
-    return tuple(path), parent
+    return tuple(path), parent, expected_tag
 
 
 _BOUNDS = {
@@ -461,7 +553,7 @@ def _message(
     detail: ErrorDetails,
     path: Location,
     section: type[ConfigSection] | None,
-    bound: BoundSchema[Any],
+    slot: SlotBinding | None,
 ) -> str:
     kind = detail["type"]
     context = detail.get("ctx", {})
@@ -470,17 +562,17 @@ def _message(
         return "required setting is missing"
     if kind == "extra_forbidden":
         return "unknown setting" + _suggestion(path[-1], section)
-    slot = bound.slots.get(tuple(str(part) for part in path))
     if kind in ("union_tag_invalid", "union_tag_not_found"):
         assert slot is not None  # pydantic reports these errors at a slot
         available = ", ".join(sorted(slot.members))
         if kind == "union_tag_not_found":
             return f"missing 'type': choose a {slot.point.name} among: {available}"
         return f"unknown {slot.point.name} {_show(context['tag'])}; available: {available}"
-    if slot is not None and kind in _TYPES and isinstance(value, str) and value in slot.members:
+    if slot is not None and kind in _TYPES:
+        available = ", ".join(sorted(slot.members))
         return (
-            f"must be a group of settings (got {_show(value)}); to choose this component, "
-            f"write 'type: {value}' on the next line, indented"
+            f"must be the name of a {slot.point.name} or a group of settings with 'type' "
+            f"(got {_show(value)}); available: {available}" + _hint("string_type", value)
         )
     if kind in _BOUNDS:
         text = _BOUNDS[kind].format(**{k: _show_bound(v) for k, v in context.items()})
@@ -608,29 +700,33 @@ def _raw_durations(bound: BoundSchema[Any], raw: Mapping[str, Any]) -> Iterator[
     """Durations written in an invalid configuration that are at least valid numbers."""
 
     def walk(
-        section: type[ConfigSection], data: Mapping[str, Any], path: tuple[str, ...]
+        section: type[ConfigSection],
+        data: Mapping[str, Any],
+        path: tuple[str, ...],
+        scope: Mapping[tuple[str, ...], SlotBinding],
+        relative: tuple[str, ...],
     ) -> Iterator[_Duration]:
-        for name, field in section.model_fields.items():
+        for name, info in section.model_fields.items():
             if name not in data:
                 continue
-            value, here = data[name], (*path, name)
-            check = _duration_check(field)
-            slot = bound.slots.get(here)
+            value, here, inner = data[name], (*path, name), (*relative, name)
+            check = _duration_check(info)
+            slot = scope.get(inner)
             if check is not None:
                 is_number = isinstance(value, int | float) and not isinstance(value, bool)
                 if is_number and math.isfinite(value) and value >= 0:
                     yield here, float(value), check
             elif isinstance(value, Mapping):
-                annotation = field.annotation
+                annotation = info.annotation
                 if slot is not None:
                     tag = value.get(RESERVED_COMPONENT_KEY)
                     member = slot.members.get(tag) if isinstance(tag, str) else None
                     if member is not None:
-                        yield from walk(member, value, here)
+                        yield from walk(member, value, here, slot.slots_of(str(tag)), ())
                 elif isinstance(annotation, type) and issubclass(annotation, ConfigSection):
-                    yield from walk(annotation, value, here)
+                    yield from walk(annotation, value, here, scope, inner)
 
-    return walk(bound.model, raw, ())
+    return walk(bound.model, raw, (), bound.slots, ())
 
 
 def _raw_grid(raw: Mapping[str, Any]) -> TimeGrid | None:

@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal, Self, Union, cast
 
 from pydantic import Field, create_model, field_validator, model_validator
@@ -36,6 +36,8 @@ from gasp_sim.config.base import (
     ConfigSection,
     ExactHours,
     Hours,
+    Slot,
+    slot_of,
 )
 from gasp_sim.core.clock import TimeGrid
 from gasp_sim.core.rng import StreamMode
@@ -190,32 +192,28 @@ def run_length_problem(days: object, hours: object) -> str | None:
 
 
 @dataclass(frozen=True, slots=True)
-class Slot:
-    """Marks a configuration field whose value is a component of an extension point.
+class SlotBinding:
+    """A slot of a bound schema: its extension point and the models of its components.
 
-    Use it in the metadata of a field typed :class:`ComponentParameters`::
-
-        speaking_rule: Annotated[ComponentParameters, Slot(SPEAKING_RULE, default="feedback")]
-
-    Parameters
+    Attributes
     ----------
     point : ExtensionPoint
-        Extension point whose components can fill the slot.
-    default : str, optional
-        Name of the component used, with its default parameters, when the configuration
-        does not set the field. Without a default, the field is required.
+        Extension point of the slot.
+    members : Mapping[str, type[ComponentParameters]]
+        Model of each registered component, by name.
+    nested : Mapping[str, Mapping[tuple[str, ...], SlotBinding]]
+        Slots inside the parameters of each component that has some (components inside
+        components, ADR-0018), by name of the component, then by path of field names
+        relative to the component.
     """
 
     point: ExtensionPoint[Any]
-    default: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class SlotBinding:
-    """A slot of a bound schema: its extension point and the models of its components."""
-
-    point: ExtensionPoint[Any]
     members: Mapping[str, type[ComponentParameters]]
+    nested: Mapping[str, Mapping[tuple[str, ...], SlotBinding]] = field(default_factory=dict)
+
+    def slots_of(self, member: str) -> Mapping[tuple[str, ...], SlotBinding]:
+        """Return the slots inside the parameters of component ``member`` (often none)."""
+        return self.nested.get(member, {})
 
 
 @dataclass(frozen=True, slots=True)
@@ -228,7 +226,8 @@ class BoundSchema[S: ConfigSection]:
         Pydantic model that validates complete configurations. It is a subclass of the
         unbound schema, so a validated configuration is an instance of the schema.
     slots : Mapping[tuple[str, ...], SlotBinding]
-        Component slots, by path of field names.
+        Component slots of the schema and of its nested sections, by path of field names.
+        Slots inside components are found from these (:attr:`SlotBinding.nested`).
     """
 
     model: type[S]
@@ -238,7 +237,9 @@ class BoundSchema[S: ConfigSection]:
 def bind_schema[S: ConfigSection](schema: type[S], registry: Registry) -> BoundSchema[S]:
     """Bind ``schema`` to the components registered in ``registry``.
 
-    Slots may be fields of the schema or of nested sections (not items of lists).
+    Slots may be fields of the schema, of nested sections, or of the parameters of
+    components (not items of lists). A component cannot contain, directly or not, a
+    component of its own extension point.
 
     Raises
     ------
@@ -252,7 +253,7 @@ def bind_schema[S: ConfigSection](schema: type[S], registry: Registry) -> BoundS
     cached = _BOUND.get(key)
     if cached is None:
         slots: dict[tuple[str, ...], SlotBinding] = {}
-        model = _bind_section(schema, registry, (), slots)
+        model = _bind_section(schema, registry, (), slots, ())
         cached = _BOUND[key] = BoundSchema(model=model, slots=slots)
     return cast("BoundSchema[S]", cached)
 
@@ -289,27 +290,25 @@ def _signature(registry: Registry) -> _Signature:
     )
 
 
-def _slot_of(field: FieldInfo) -> Slot | None:
-    return next((item for item in field.metadata if isinstance(item, Slot)), None)
-
-
 def _bind_section[S: ConfigSection](
     section: type[S],
     registry: Registry,
     path: tuple[str, ...],
     slots: dict[tuple[str, ...], SlotBinding],
+    within: tuple[ExtensionPoint[Any], ...],
 ) -> type[S]:
+    """Bind the slots of ``section``; ``within`` lists the points of enclosing components."""
     overrides: dict[str, Any] = {}
-    for name, field in section.model_fields.items():
-        slot = _slot_of(field)
+    for name, info in section.model_fields.items():
+        slot = slot_of(info)
         if slot is not None:
-            overrides[name] = _bind_slot(slot, field, registry, (*path, name), slots)
+            overrides[name] = _bind_slot(slot, info, registry, (*path, name), slots, within)
             continue
-        annotation = field.annotation
+        annotation = info.annotation
         if isinstance(annotation, type) and issubclass(annotation, ConfigSection):
-            bound = _bind_section(annotation, registry, (*path, name), slots)
+            bound = _bind_section(annotation, registry, (*path, name), slots, within)
             if bound is not annotation:
-                overrides[name] = (bound, _bound_default(bound, field))
+                overrides[name] = (bound, _bound_default(bound, info))
     if not overrides:
         return section
     return cast(
@@ -326,32 +325,44 @@ def _bind_section[S: ConfigSection](
 
 def _bind_slot(
     slot: Slot,
-    field: FieldInfo,
+    info: FieldInfo,
     registry: Registry,
     path: tuple[str, ...],
     slots: dict[tuple[str, ...], SlotBinding],
+    within: tuple[ExtensionPoint[Any], ...],
 ) -> tuple[Any, Any]:
     """Return the annotation and the field of a bound slot."""
     point = slot.point
+    if point in within:
+        raise TypeError(
+            f"A component of extension point {point.name!r} cannot contain, directly or not, "
+            "another component of the same extension point."
+        )
     members: dict[str, type[ComponentParameters]] = {}
+    nested: dict[str, dict[tuple[str, ...], SlotBinding]] = {}
     for component_name in registry.component_names(point):
         component = registry.component(point, component_name)
+        # Components inside the parameters of this component (ADR-0018).
+        inner: dict[tuple[str, ...], SlotBinding] = {}
+        parameters = _bind_section(component.parameters, registry, (), inner, (*within, point))
+        if inner:
+            nested[component_name] = inner
         tag = cast("Any", Literal)[component_name]
         # The field name is RESERVED_COMPONENT_KEY ("type"), written out for the type checker.
         members[component_name] = create_model(
             f"{_camel(point.name)}{_camel(component_name)}",
-            __base__=component.parameters,
+            __base__=parameters,
             __module__=component.parameters.__module__,
             __doc__=component.parameters.__doc__ or component.summary or None,
             type=(tag, Field(description=f"{point.name}: {component_name}")),
         )
     if not members:
         raise TypeError(f"Extension point {point.name!r} has no registered component.")
-    slots[path] = SlotBinding(point=point, members=members)
+    slots[path] = SlotBinding(point=point, members=members, nested=nested)
     # Built at run time from the registered components, hence the casts.
     union = cast("Any", Union)[tuple(members.values())]
     choice = cast("Any", Annotated)[union, Field(discriminator=RESERVED_COMPONENT_KEY)]
-    description = field.description or point.summary or None
+    description = info.description or point.summary or None
     if slot.default is None:
         return choice, Field(description=description)
     registry.component(point, slot.default)  # raises UnknownNameError with the alternatives
@@ -365,15 +376,15 @@ def _bind_slot(
     return choice, Field(default=default, description=description)
 
 
-def _bound_default(bound: type[ConfigSection], field: FieldInfo) -> Any:
+def _bound_default(bound: type[ConfigSection], info: FieldInfo) -> Any:
     """Default of a nested section that contains slots: its own defaults, when complete."""
-    if field.is_required():
-        return Field(description=field.description)
+    if info.is_required():
+        return Field(description=info.description)
     try:
         default = bound.model_validate({})
     except ValueError:
-        return Field(description=field.description)
-    return Field(default=default, description=field.description)
+        return Field(description=info.description)
+    return Field(default=default, description=info.description)
 
 
 def _camel(name: str) -> str:

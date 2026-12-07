@@ -39,7 +39,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Literal, cast
 
-from gasp_sim.config.base import RESERVED_COMPONENT_KEY, ComponentParameters
+from gasp_sim.config.base import RESERVED_COMPONENT_KEY, ComponentParameters, slot_of
 
 __all__ = [
     "Component",
@@ -75,11 +75,22 @@ class PluginError(RegistryError):
     """A plugin cannot be loaded."""
 
 
-def _check_name(kind: str, name: object) -> None:
+#: Words that YAML 1.1 reads as true, false or null: components and presets chosen by
+#: name in a file (``proxy: off``) cannot use them (ADR-0018).
+_YAML_WORDS = frozenset({"yes", "no", "on", "off", "true", "false", "null"})
+
+
+def _check_name(kind: str, name: object, *, chosen_in_files: bool = False) -> None:
     if not isinstance(name, str) or _NAME.fullmatch(name) is None:
         raise ValueError(
             f"{kind} name must be lowercase letters, digits and underscores, starting with a "
             f"letter; got {name!r}."
+        )
+    if chosen_in_files and name in _YAML_WORDS:
+        raise ValueError(
+            f"{kind} name {name!r} cannot be used: YAML reads it as "
+            f"{'null' if name == 'null' else 'true or false'}, so a configuration file could "
+            "not choose it by name."
         )
 
 
@@ -147,10 +158,13 @@ class Component[T: ComponentParameters]:
     parameters : type[ComponentParameters]
         Validated parameters of the component. Its docstring describes the component to
         users.
-    factory : Callable[[T], object]
-        Builds the component from its validated parameters. When it is a class, the
-        registry checks at registration that it satisfies the protocol of the extension
-        point; otherwise the check happens when the component is created.
+    factory : callable
+        Builds the component from its validated parameters: ``factory(parameters)``. When
+        the parameters contain other components (slots, ADR-0018), the registry builds them
+        first and calls ``factory(parameters, components)``, where ``components`` maps the
+        name of each such parameter to the component built for it. When the factory is a
+        class, the registry checks at registration that it satisfies the protocol of the
+        extension point; otherwise the check happens when the component is created.
     summary : str, optional
         One-line description, shown to users. Defaults to the first line of the docstring
         of ``parameters``.
@@ -158,12 +172,12 @@ class Component[T: ComponentParameters]:
 
     name: str
     parameters: type[T]
-    factory: Callable[[T], object]
+    factory: Callable[[T], object] | Callable[[T, Mapping[str, Any]], object]
     summary: str = ""
 
     def __post_init__(self) -> None:
         """Validate the name and the parameters."""
-        _check_name("Component", self.name)
+        _check_name("Component", self.name, chosen_in_files=True)
         if not (
             isinstance(self.parameters, type) and issubclass(self.parameters, ComponentParameters)
         ):
@@ -207,7 +221,7 @@ class Preset:
 
     def __post_init__(self) -> None:
         """Validate the name and the values."""
-        _check_name("Preset", self.name)
+        _check_name("Preset", self.name, chosen_in_files=True)
         if not isinstance(self.values, Mapping):
             raise TypeError(f"The values of preset {self.name!r} must be a mapping.")
         if "preset" in self.values or "plugins" in self.values:
@@ -470,7 +484,14 @@ class Registry:
                 f"The parameters of {point.name} {name!r} must be "
                 f"{component.parameters.__qualname__}, got {type(selection).__qualname__}."
             )
-        instance = component.factory(selection)
+        # Components inside the parameters are built first (ADR-0018).
+        inner = {
+            name: self.create(slot.point, getattr(selection, name))
+            for name, info in component.parameters.model_fields.items()
+            if (slot := slot_of(info)) is not None
+        }
+        factory = cast("Callable[..., object]", component.factory)
+        instance = factory(selection, inner) if inner else factory(selection)
         if not isinstance(instance, point.protocol):
             raise TypeError(
                 f"{point.name} {name!r}: the factory returned {type(instance).__qualname__}, "
