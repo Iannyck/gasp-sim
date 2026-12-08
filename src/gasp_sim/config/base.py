@@ -16,7 +16,11 @@ them against the time grid of the run.
 
 A field whose value is a component (an implementation of an extension point) is marked
 with :class:`Slot`. Slots may also be parameters of a component: a component then contains
-other components (ADR-0018).
+other components (ADR-0018), or fields of the sections held by a mapping of named sections
+(``dict[str, Section]``, ADR-0021), such as the message types of the GASP model.
+
+A field marked with :class:`ReplacedWhole` is replaced as a whole when a file (or a later
+preset) gives it over a preset, instead of being merged setting by setting (ADR-0021).
 
 This module does not import any other part of gasp-sim at run time, so that the registry
 (:mod:`gasp_sim.registry`) can depend on it without an import cycle.
@@ -24,6 +28,8 @@ This module does not import any other part of gasp-sim at run time, so that the 
 
 from __future__ import annotations
 
+import typing
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any
 
@@ -34,19 +40,27 @@ if TYPE_CHECKING:
     from gasp_sim.registry import ExtensionPoint
 
 __all__ = [
+    "ITEM",
     "RESERVED_COMPONENT_KEY",
     "ComponentParameters",
     "ConfigSection",
     "DurationCheck",
     "ExactHours",
     "Hours",
+    "ReplacedWhole",
     "Slot",
+    "mapped_section",
+    "replaced_whole",
     "slot_of",
 ]
 
 #: Key that selects a component in a configuration file (``type: feedback``). Component
 #: parameters cannot use this name.
 RESERVED_COMPONENT_KEY = "type"
+
+#: Stands for any key of a mapping of named sections in the path of a slot
+#: (``("message_types", "*", "source")``).
+ITEM = "*"
 
 
 class ConfigSection(BaseModel):
@@ -139,3 +153,42 @@ class Slot:
 def slot_of(field: FieldInfo) -> Slot | None:
     """Return the slot marking a field, if any."""
     return next((item for item in field.metadata if isinstance(item, Slot)), None)
+
+
+@dataclass(frozen=True, slots=True)
+class ReplacedWhole:
+    """Marks a field replaced as a whole, not setting by setting, when merged over a preset.
+
+    Use it for a mapping whose keys are chosen by the user, such as the message types of
+    the GASP model: merging two of them key by key would add the entries of the preset to
+    those of the file without anyone noticing.
+    """
+
+
+def replaced_whole(field: FieldInfo) -> bool:
+    """Return whether a field is marked with :class:`ReplacedWhole`."""
+    return any(isinstance(item, ReplacedWhole) for item in field.metadata)
+
+
+def mapped_section(annotation: object) -> type[ConfigSection] | None:
+    """Return ``S`` if ``annotation`` is a mapping of named sections ``dict[str, S]``.
+
+    Examples
+    --------
+    >>> class Item(ConfigSection):
+    ...     size: int = 1
+    >>> mapped_section(dict[str, Item]) is Item
+    True
+    >>> mapped_section(dict[str, int]) is None
+    True
+    """
+    origin = typing.get_origin(annotation)
+    if not (isinstance(origin, type) and issubclass(origin, Mapping)):
+        return None
+    arguments = typing.get_args(annotation)
+    if len(arguments) != 2 or arguments[0] is not str:
+        return None
+    value = arguments[1]
+    if isinstance(value, type) and issubclass(value, ConfigSection):
+        return value
+    return None

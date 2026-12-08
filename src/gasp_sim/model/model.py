@@ -1,10 +1,12 @@
 """The GASP model: team, team channel, climate, proxy and decisions to speak (ODD 2 to 7).
 
-At each consultation a member reads messages of the team channel (reading habit),
-perceives a climate (climate perception), reacts to the signal of the affective proxy, and
-speaks with a probability that depends on their psychological safety and on the climate
-with which they decide (expression probability). After the consultations of a tick, the
-climate of the team is updated from the participation in the channel (climate rule).
+At each consultation a member's intentions expire or appear (what they have to say,
+:mod:`gasp_sim.model.intentions`); the member reads messages of the team channel (reading
+habit), perceives a climate (climate perception), reacts to the signal of the affective
+proxy, and expresses some of their intentions (expression policy) with a probability that
+depends on their psychological safety and on the climate with which they decide
+(expression probability). After the consultations of a tick, the climate of the team is
+updated from the participation in the channel (climate rule).
 
 Order within a tick (ODD section 3): at the first tick of a day, the consultations of the
 day are scheduled; then the proxy, if it is evaluated at this tick, looks at the messages
@@ -12,8 +14,11 @@ written before the tick and updates its state and signal; then the members who c
 decide, all from what was visible before the tick (synchronous perception); their messages
 become visible from the next tick; finally the climate of the team is updated.
 
-Within a consultation (ADR-0019): perception, then reinforcement by the reward (once per
-episode), then courage from the alert, then the decision.
+Within a consultation (ADR-0019, ADR-0021): expiry of intentions, appearance of new ones,
+perception, reinforcement by the reward (once per episode), courage from the alert, then
+the decision; intentions not expressed then pass an occasion, and expire if their lifetime
+is over. When the run is finished (``Simulation.finish``), intentions still pending are
+reported.
 
 The model is built from components; :mod:`gasp_sim.model.config` builds it from a
 configuration file.
@@ -22,8 +27,8 @@ configuration file.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 
 from gasp_sim.core.clock import TimeGrid
 from gasp_sim.core.context import StepContext
@@ -35,15 +40,27 @@ from gasp_sim.model._time import ticks_of
 from gasp_sim.model.climate import ClimateRule
 from gasp_sim.model.distributions import Distribution
 from gasp_sim.model.expression import ExpressionProbability, SpeakerView
+from gasp_sim.model.intentions import (
+    EXPIRED,
+    EXPRESSED,
+    GENERIC,
+    PENDING,
+    REPLACED,
+    MessageType,
+    check_types,
+)
 from gasp_sim.model.observations import (
     AgentDescribed,
     ClimateUpdated,
     Consulted,
+    IntentionEnded,
     MessagePosted,
+    MessageTypeDescribed,
     ProxyEvaluated,
 )
 from gasp_sim.model.perception import ClimatePerception
 from gasp_sim.model.personality import FixedPersonality, PersonalityMapper
+from gasp_sim.model.policies import Candidate, ExpressionPolicy, Independent
 from gasp_sim.model.proxy import AffectiveProxy, NoProxy, ProxyState
 from gasp_sim.model.reactions import (
     AUTHOR,
@@ -67,10 +84,8 @@ STREAMS = (
     StreamSpec("traits", 5, StreamScope.AGENT),
     StreamSpec("perception", 6, StreamScope.AGENT),
     StreamSpec("personality", 7, StreamScope.AGENT),
+    StreamSpec("intentions", 8, StreamScope.AGENT),
 )
-
-#: Type of the single message type of step 6.1 (and of the ``article`` preset).
-GENERIC = "generic"
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,6 +105,15 @@ class Message:
 
 
 @dataclass(slots=True)
+class _Intention:
+    """A pending intention of a member."""
+
+    number: int
+    created: int
+    decisions: int = 0
+
+
+@dataclass(slots=True)
 class _Member:
     """State of a member during a run."""
 
@@ -102,6 +126,7 @@ class _Member:
     previous: int | None = None
     last_spoke: int | None = None
     rewarded_episode: int | None = None
+    pending: dict[str, _Intention] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,6 +170,11 @@ class GaspModel:
         Reaction to the alert of the proxy (default: decision climate raised by 0.2).
     reinforcement : Reinforcement, optional
         Reaction to the reward of the proxy (default: none).
+    message_types : sequence of MessageType, optional
+        Message types and the sources and lifetimes of their intentions (default: the
+        single type ``generic`` of the article, always present for one consultation).
+    policy : ExpressionPolicy, optional
+        Which pending intentions a member expresses (default: ``independent``).
     initial_climate : float, optional
         Climate of the team before the first update (default 0.5, neutral).
     participation_window_hours : float, optional
@@ -157,8 +187,10 @@ class GaspModel:
     Raises
     ------
     ValueError
-        If the team has fewer than two members, a value is out of range, or the
-        reinforcement is active with a perception that keeps no impression.
+        If the team has fewer than two members, a value is out of range, the
+        reinforcement is active with a perception that keeps no impression, or the message
+        types are invalid (none, a code twice, a source always present that lives longer
+        than one consultation).
     """
 
     def __init__(
@@ -176,6 +208,8 @@ class GaspModel:
         personality: PersonalityMapper | None = None,
         courage: Courage | None = None,
         reinforcement: Reinforcement | None = None,
+        message_types: Sequence[MessageType] | None = None,
+        policy: ExpressionPolicy | None = None,
         initial_climate: float = 0.5,
         participation_window_hours: float = 0.5,
         grid: TimeGrid | None = None,
@@ -202,6 +236,10 @@ class GaspModel:
         self.proxy = proxy if proxy is not None else NoProxy()
         self.courage = courage if courage is not None else ClimateCourage(0.2)
         self.reinforcement = reinforcement
+        self.message_types = check_types(
+            message_types if message_types is not None else (MessageType.generic(),)
+        )
+        self.policy = policy if policy is not None else Independent()
         personality = personality if personality is not None else FixedPersonality()
         self.streams = RandomStreams(seed=seed, specs=STREAMS, mode=mode)
         self.window = ticks_of(participation_window_hours, self.grid)
@@ -215,6 +253,7 @@ class GaspModel:
         if self._proxy_period < 1:
             raise ValueError("The evaluation period of the proxy must be at least one tick.")
         self._messages = 0
+        self._intentions = 0
         self._last_update: int | None = None
         self._members = [
             self._new_member(agent, safety, perception, personality) for agent in range(team_size)
@@ -226,6 +265,7 @@ class GaspModel:
                 FunctionPhase("climate", self._update_climate),
             ],
             day_start_phases=[FunctionPhase("start_day", self._start_day)],
+            end_phases=[FunctionPhase("report_pending", self._report_pending)],
             streams=self.streams,
             grid=self.grid,
             logs=[self.channel],
@@ -270,6 +310,16 @@ class GaspModel:
                         reward_sensitivity=member.reward_sensitivity,
                     )
                 )
+            for message_type in self.message_types:
+                context.publish(
+                    MessageTypeDescribed(
+                        0,
+                        message_type.code,
+                        message_type.domain,
+                        message_type.source_name,
+                        message_type.lifetime_name,
+                    )
+                )
         for agent in range(self.team_size):
             ticks = self.rhythm.consultations_of_day(
                 agent, self.grid, self.streams.agent("rhythm", agent)
@@ -311,6 +361,8 @@ class GaspModel:
         for event in context.events_of_type(Consultation):
             agent = event.agent
             member = self._members[agent]
+            self._expire(context, agent, member)
+            self._generate(context, agent, member)
             reading = self.reading.read(
                 visible, tick=tick, previous=member.previous, grid=self.grid
             )
@@ -366,9 +418,22 @@ class GaspModel:
                     sensitivity=member.proxy_sensitivity,
                 ),
             )
-            # One draw per consultation; the member speaks if r <= P (equation 1 of the
-            # article).
-            spoke = bool(context.streams.agent("speech", agent).random() <= probability)
+            types = self.message_types
+            candidates = [
+                Candidate(message_type.code in member.pending, probability)
+                for message_type in types
+            ]
+            stream = context.streams.agent("speech", agent)
+            uniforms = tuple(
+                stream.random() for _ in range(_draws(self.policy.draws(len(types)), "policy"))
+            )
+            decision = self.policy.decide(candidates, uniforms, speak_probability=probability)
+            expressed = sorted(set(decision.expressed))
+            if any(not candidates[position].pending for position in expressed):
+                raise ValueError(
+                    "The expression policy expressed a type without pending intention, at "
+                    f"positions {expressed}."
+                )
             context.publish(
                 Consulted(
                     tick,
@@ -382,17 +447,113 @@ class GaspModel:
                     reward_role=role,
                     decision_climate=decision_climate,
                     probability=probability,
-                    spoke=spoke,
+                    spoke=bool(expressed),
+                    pending_intentions=len(member.pending),
+                    messages_sent=len(expressed),
+                    gate_passed=decision.gate_passed,
                 )
             )
-            if spoke:
-                message = Message(self._messages, agent, GENERIC)
-                self._messages += 1
-                self.channel.append(message)
-                context.publish(MessagePosted(tick, message.number, agent, GENERIC))
+            for position in expressed:
+                self._express(context, agent, member, types[position])
+            self._pass_occasion(context, agent, member)
+            if expressed:
                 member.last_spoke = tick
             member.impression = impression
             member.previous = tick
+
+    # ----------------------------------------------------------------- intentions
+
+    def _expire(self, context: StepContext, agent: int, member: _Member) -> None:
+        """End the pending intentions whose lifetime has run out since the last decision."""
+        for message_type in self.message_types:
+            intention = member.pending.get(message_type.code)
+            if intention is not None and not message_type.lifetime.alive(
+                age_ticks=context.tick - intention.created,
+                decisions=intention.decisions,
+                grid=self.grid,
+            ):
+                self._end(context, agent, member, message_type, EXPIRED)
+
+    def _generate(self, context: StepContext, agent: int, member: _Member) -> None:
+        """Let each type give a new intention, in alphabetical order; one replaces another."""
+        tick = context.tick
+        since = member.previous if member.previous is not None else 0
+        elapsed = self.grid.ticks_to_hours(tick - since)
+        stream = context.streams.agent("intentions", agent)
+        for message_type in self.message_types:
+            source = message_type.source
+            uniforms = tuple(stream.random() for _ in range(_draws(source.draws(), "source")))
+            if source.always_present() or source.appears(uniforms, elapsed_hours=elapsed):
+                if message_type.code in member.pending:
+                    self._end(context, agent, member, message_type, REPLACED)
+                self._create(member, message_type, tick)
+
+    def _create(self, member: _Member, message_type: MessageType, tick: int) -> None:
+        member.pending[message_type.code] = _Intention(self._intentions, tick)
+        self._intentions += 1
+
+    def _express(
+        self, context: StepContext, agent: int, member: _Member, message_type: MessageType
+    ) -> None:
+        """Write the message of the pending intention of ``message_type``."""
+        tick = context.tick
+        intention = member.pending[message_type.code]
+        age = self.grid.ticks_to_hours(tick - intention.created)
+        message = Message(self._messages, agent, message_type.code)
+        self._messages += 1
+        self.channel.append(message)
+        context.publish(
+            MessagePosted(tick, message.number, agent, message_type.code, intention.number, age)
+        )
+        self._end(context, agent, member, message_type, EXPRESSED, message=message.number)
+
+    def _pass_occasion(self, context: StepContext, agent: int, member: _Member) -> None:
+        """Intentions not expressed have let an occasion pass; end those that cannot wait."""
+        for message_type in self.message_types:
+            intention = member.pending.get(message_type.code)
+            if intention is None:
+                continue
+            intention.decisions += 1
+            if not message_type.lifetime.alive(
+                age_ticks=context.tick - intention.created,
+                decisions=intention.decisions,
+                grid=self.grid,
+            ):
+                self._end(context, agent, member, message_type, EXPIRED)
+
+    def _end(
+        self,
+        context: StepContext,
+        agent: int,
+        member: _Member,
+        message_type: MessageType,
+        status: str,
+        *,
+        message: int | None = None,
+    ) -> None:
+        """Remove a pending intention and publish how it ended."""
+        intention = member.pending.pop(message_type.code)
+        context.publish(
+            IntentionEnded(
+                context.tick,
+                intention.number,
+                agent,
+                message_type.code,
+                message_type.domain,
+                created_tick=intention.created,
+                status=status,
+                age_hours=self.grid.ticks_to_hours(context.tick - intention.created),
+                missed_occasions=intention.decisions,
+                message=message,
+            )
+        )
+
+    def _report_pending(self, context: StepContext) -> None:
+        """End phase: report the intentions still pending at the end of the run."""
+        for agent, member in enumerate(self._members):
+            for message_type in self.message_types:
+                if message_type.code in member.pending:
+                    self._end(context, agent, member, message_type, PENDING)
 
     def _update_climate(self, context: StepContext) -> None:
         """After consultations, update the climate of the team from its participation."""
@@ -411,6 +572,13 @@ class GaspModel:
         self.climate = _check_unit("climate", climate)
         self._last_update = tick
         context.publish(ClimateUpdated(tick, participation, self.climate))
+
+
+def _draws(count: int, what: str) -> int:
+    """Return ``count`` if it is a valid number of draws; raise otherwise."""
+    if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        raise ValueError(f"The {what} must declare a whole number of draws >= 0, got {count!r}.")
+    return count
 
 
 def _check_unit(name: str, value: float) -> float:

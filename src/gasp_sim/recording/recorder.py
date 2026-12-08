@@ -10,9 +10,12 @@ the summary tables (both levels), and writes everything into one directory per r
         tables/<name>.csv     # one row per observation (level "full" only)
         summary/<name>.csv    # rows of the aggregators, per window or per run
 
-Rows are written at the end of every simulated working day. The manifest is written at
-the start with the status ``running``, and completed at the end with ``completed`` or,
-if the run raised an error, ``failed``; the error itself is never swallowed.
+Observations published by the end phases of the simulation (``Simulation.finish``, called
+before the recorder finishes) carry the first tick that was not executed, and are recorded
+like the others. Rows are written at the end of every simulated working day. The manifest
+is written at the start with the status ``running``, and completed at the end with
+``completed`` or, if the run raised an error, ``failed``; the error itself is never
+swallowed.
 
 Example
 -------
@@ -21,6 +24,7 @@ Example
     with RunRecorder(output, simulation=model.simulation, loaded=loaded,
                      tables=TABLES, summaries=SUMMARIES) as recorder:
         model.simulation.run(loaded.config.run_ticks())
+        model.simulation.finish()
     print(recorder.path)
 """
 

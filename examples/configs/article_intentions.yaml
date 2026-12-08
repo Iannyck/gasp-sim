@@ -1,0 +1,22 @@
+# GASP model: setting of the simulation of the article, with intentions (speech model C).
+#
+# Same setting as article.yaml, but members have things to say of six types, which appear
+# at a rate and wait at most 2 hours to be expressed (ADR-0004, ADR-0021). Add
+# "proxy: none" for its control condition.
+#
+# The speech model is the last preset of the list; replace "intentions" by:
+#   single_type        the article's: one type, always present for one consultation
+#                      (what "preset: article" alone gives)
+#   independent_types  the six types, always present, each expressed or not (model A:
+#                      participation rises with the number of types)
+#   two_stage          the six types, always present; decide to speak, then say one thing
+#                      (model B; same participation as single_type on average, not with
+#                      the same random draws)
+#
+# Compare runs only with the same speech model: participation does not mean the same
+# thing from one model to another.
+#
+#   uv run gasp-sim run examples/configs/article_intentions.yaml
+
+preset: [article, intentions]
+seed: 42

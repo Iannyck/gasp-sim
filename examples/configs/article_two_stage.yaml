@@ -1,0 +1,12 @@
+# GASP model: setting of the simulation of the article, speech model B (two stages).
+#
+# Same setting as article.yaml, but members always have something to say of each of the
+# six types; at each consultation they first decide whether to speak, then say one thing,
+# chosen with a chance proportional to its probability of expression (ADR-0004,
+# ADR-0021). On average it gives the same participation as article.yaml, but not with the
+# same random draws. Add "proxy: none" for its control condition.
+#
+#   uv run gasp-sim run examples/configs/article_two_stage.yaml
+
+preset: [article, two_stage]
+seed: 42

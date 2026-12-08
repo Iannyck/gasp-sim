@@ -55,14 +55,24 @@ def test_every_extension_point_has_its_built_in_components() -> None:
         "climate_rule": ("ema", "threshold"),
         "courage": ("climate", "log_odds"),
         "distribution": ("beta", "constant", "uniform"),
+        "expression_policy": ("gate_then_choose", "independent"),
         "expression_probability": ("linear", "logistic"),
+        "intention_lifetime": ("consultation", "hours"),
+        "intention_source": ("always", "rate"),
         "personality_mapper": ("big_five", "fixed", "listed"),
         "proxy_trigger": ("participation", "silence"),
         "reading_habit": ("last_messages", "recent", "unread"),
         "reinforcement": ("climate",),
         "work_rhythm": ("synchronous",),
     }
-    assert [preset.name for preset in registry.presets] == ["article", "article_threshold"]
+    assert [preset.name for preset in registry.presets] == [
+        "article",
+        "article_threshold",
+        "independent_types",
+        "intentions",
+        "single_type",
+        "two_stage",
+    ]
 
 
 def test_registries_are_independent() -> None:

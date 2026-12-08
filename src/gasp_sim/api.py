@@ -5,7 +5,13 @@ ADR-0008). Everything else, including the modules of :mod:`gasp_sim.core`, may c
 without notice between minor versions.
 """
 
-from gasp_sim.config.base import ComponentParameters, ConfigSection, ExactHours, Hours
+from gasp_sim.config.base import (
+    ComponentParameters,
+    ConfigSection,
+    ExactHours,
+    Hours,
+    ReplacedWhole,
+)
 from gasp_sim.config.loader import (
     ConfigError,
     ConfigIssue,
@@ -28,7 +34,13 @@ from gasp_sim.core.deferred import DeferredLog, LogEntry
 from gasp_sim.core.events import EventBus, EventHandle, EventQueue, ScheduledEvent, Subscription
 from gasp_sim.core.phases import FunctionPhase, Phase
 from gasp_sim.core.rng import BIT_GENERATOR, RandomStreams, StreamMode, StreamScope, StreamSpec
-from gasp_sim.core.simulation import DayStarted, Simulation, SimulationFailedError, StepCompleted
+from gasp_sim.core.simulation import (
+    DayStarted,
+    Simulation,
+    SimulationFailedError,
+    SimulationFinishedError,
+    StepCompleted,
+)
 from gasp_sim.experiment.definition import ModelDefinition
 from gasp_sim.experiment.gasp import GASP
 from gasp_sim.experiment.single import RunFailedError, RunResult, run_single
@@ -36,8 +48,16 @@ from gasp_sim.model.climate import CLIMATE_RULE, ClimateRule
 from gasp_sim.model.config import PLUGIN_GROUP, GaspConfig
 from gasp_sim.model.distributions import DISTRIBUTION, Distribution
 from gasp_sim.model.expression import EXPRESSION_PROBABILITY, ExpressionProbability, SpeakerView
+from gasp_sim.model.intentions import (
+    INTENTION_LIFETIME,
+    INTENTION_SOURCE,
+    IntentionLifetime,
+    IntentionSource,
+    MessageType,
+)
 from gasp_sim.model.perception import CLIMATE_PERCEPTION, ClimatePerception, Perceived
 from gasp_sim.model.personality import PERSONALITY_MAPPER, PersonalityMapper, Traits
+from gasp_sim.model.policies import EXPRESSION_POLICY, Candidate, Expression, ExpressionPolicy
 from gasp_sim.model.proxy import (
     AFFECTIVE_PROXY,
     PROXY_TRIGGER,
@@ -71,8 +91,11 @@ __all__ = [
     "CLIMATE_RULE",
     "COURAGE",
     "DISTRIBUTION",
+    "EXPRESSION_POLICY",
     "EXPRESSION_PROBABILITY",
     "GASP",
+    "INTENTION_LIFETIME",
+    "INTENTION_SOURCE",
     "PERSONALITY_MAPPER",
     "PLUGIN_GROUP",
     "PROXY_TRIGGER",
@@ -81,6 +104,7 @@ __all__ = [
     "WORK_RHYTHM",
     "AffectiveProxy",
     "Aggregator",
+    "Candidate",
     "ChannelActivity",
     "ClimatePerception",
     "ClimateRule",
@@ -99,13 +123,18 @@ __all__ = [
     "EventHandle",
     "EventQueue",
     "ExactHours",
+    "Expression",
+    "ExpressionPolicy",
     "ExpressionProbability",
     "ExtensionPoint",
     "FunctionPhase",
     "GaspConfig",
     "Hours",
+    "IntentionLifetime",
+    "IntentionSource",
     "LoadedConfig",
     "LogEntry",
+    "MessageType",
     "ModelDefinition",
     "ObservationTable",
     "Perceived",
@@ -125,6 +154,7 @@ __all__ = [
     "Registry",
     "RegistryError",
     "Reinforcement",
+    "ReplacedWhole",
     "RunFailedError",
     "RunRecorder",
     "RunResult",
@@ -133,6 +163,7 @@ __all__ = [
     "Signal",
     "Simulation",
     "SimulationFailedError",
+    "SimulationFinishedError",
     "Slot",
     "SpeakerView",
     "StepCompleted",

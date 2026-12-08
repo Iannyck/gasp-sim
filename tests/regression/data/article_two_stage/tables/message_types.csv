@@ -1,0 +1,7 @@
+run_id,tick,day,minutes,message_type,domain,source,lifetime
+article_two_stage,0,0,0,disagreement,task,always,consultation
+article_two_stage,0,0,0,help_request,task,always,consultation
+article_two_stage,0,0,0,help_response,task,always,consultation
+article_two_stage,0,0,0,question,task,always,consultation
+article_two_stage,0,0,0,socio_emotional,socio_emotional,always,consultation
+article_two_stage,0,0,0,status_update,task,always,consultation

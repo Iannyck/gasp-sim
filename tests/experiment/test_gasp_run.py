@@ -13,15 +13,22 @@ from gasp_sim.experiment.gasp import (
     AgentRunSummary,
     ParticipationRow,
     ParticipationSummary,
+    TypeRunRow,
+    TypeRunSummary,
+    build_message_types,
     build_model,
 )
+from gasp_sim.model.intentions import HoursLifetime, RateSource
 from gasp_sim.model.observations import (
     AgentDescribed,
     ClimateUpdated,
     Consulted,
+    IntentionEnded,
     MessagePosted,
+    MessageTypeDescribed,
     ProxyEvaluated,
 )
+from gasp_sim.model.policies import GateThenChoose
 
 
 def write(tmp_path: Path, text: str, name: str = "run.yaml") -> Path:
@@ -55,12 +62,15 @@ def test_article_run_is_recorded(tmp_path: Path) -> None:
         "agents.csv",
         "climate.csv",
         "consultations.csv",
+        "intentions.csv",
+        "message_types.csv",
         "messages.csv",
         "proxy_states.csv",
     ]
     assert sorted(p.name for p in (path / "summary").iterdir()) == [
         "agent_run.csv",
         "run.csv",
+        "types.csv",
         "windows.csv",
     ]
     consultations = rows(path / "tables" / "consultations.csv")
@@ -102,7 +112,7 @@ def test_same_configuration_seed_and_identifier_give_identical_files(tmp_path: P
         for item in first.path.rglob("*")
         if item.is_file() and item.name != "manifest.json"
     )
-    assert len(names) == 9
+    assert len(names) == 12
     for name in names:
         assert (first.path / name).read_bytes() == (second.path / name).read_bytes(), name
 
@@ -115,9 +125,9 @@ def test_participation_summary() -> None:
     assert empty == ParticipationRow(
         0, 0, 0.0, None, None, None, None, None, None, None, None, None, None, None, None, None
     )
-    summary.observe(Consulted(6, 0, 0, 0, None, 0.4, None, None, None, 0.4, 0.5, True))
-    summary.observe(Consulted(6, 1, 0, 0, None, 0.6, None, None, None, 0.6, 0.5, False))
-    summary.observe(MessagePosted(6, 0, 0, "generic"))
+    summary.observe(Consulted(6, 0, 0, 0, None, 0.4, None, None, None, 0.4, 0.5, True, 1, 1, None))
+    summary.observe(Consulted(6, 1, 0, 0, None, 0.6, None, None, None, 0.6, 0.5, False, 1, 0, None))
+    summary.observe(MessagePosted(6, 0, 0, "generic", 0, 0.0))
     summary.observe(ClimateUpdated(6, 0.25, 0.45))
     summary.observe(ClimateUpdated(12, 0.75, 0.55))
     summary.observe("ignored")
@@ -162,10 +172,14 @@ def test_participation_summary_with_a_proxy() -> None:
         summary.observe(AgentDescribed(0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0))
     summary.observe(ProxyEvaluated(0, "napping", False, False, None, False))
     summary.observe(ProxyEvaluated(1, "waiting", True, False, 0, True))
-    summary.observe(Consulted(1, 0, 0, 0, None, 0.4, True, False, None, 0.6, 0.5, True))
-    summary.observe(Consulted(1, 1, 0, 0, None, 0.4, True, False, None, 0.6, 0.5, False))
+    summary.observe(Consulted(1, 0, 0, 0, None, 0.4, True, False, None, 0.6, 0.5, True, 1, 1, None))
+    summary.observe(
+        Consulted(1, 1, 0, 0, None, 0.4, True, False, None, 0.6, 0.5, False, 1, 0, None)
+    )
     summary.observe(ProxyEvaluated(2, "celebrating", False, True, 0, True))
-    summary.observe(Consulted(2, 0, 0, 0, None, 0.5, False, True, "author", 0.5, 0.5, False))
+    summary.observe(
+        Consulted(2, 0, 0, 0, None, 0.5, False, True, "author", 0.5, 0.5, False, 1, 0, None)
+    )
     summary.observe(ProxyEvaluated(3, "waiting", True, False, 1, True))
     [row] = summary.rows(Period(0, 0, 4))
     assert row.consultations_with_alert == 2
@@ -188,10 +202,10 @@ def test_agent_run_summary() -> None:
     summary = AgentRunSummary()
     for agent in range(3):
         summary.observe(AgentDescribed(0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0))
-    summary.observe(Consulted(0, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, True))
-    summary.observe(Consulted(6, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, False))
-    summary.observe(Consulted(0, 1, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, False))
-    summary.observe(MessagePosted(0, 0, 0, "generic"))
+    summary.observe(Consulted(0, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, True, 1, 1, None))
+    summary.observe(Consulted(6, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, False, 1, 0, None))
+    summary.observe(Consulted(0, 1, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, False, 1, 0, None))
+    summary.observe(MessagePosted(0, 0, 0, "generic", 0, 0.0))
     summary.observe(ClimateUpdated(0, 0.3, 0.4))
     assert list(summary.rows(Period(0, 0, 12))) == [
         AgentRunRow(0, 2, 1, 0.5, None, None, None, None),
@@ -204,12 +218,20 @@ def test_agent_run_summary_with_a_proxy() -> None:
     summary = AgentRunSummary()
     for agent in range(2):
         summary.observe(AgentDescribed(0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0))
-    summary.observe(Consulted(0, 0, 0, 0, None, 0.5, True, False, None, 0.7, 0.5, True))
-    summary.observe(Consulted(0, 1, 0, 0, None, 0.5, True, False, None, 0.7, 0.5, False))
-    summary.observe(Consulted(6, 0, 0, 0, None, 0.5, False, True, "author", 0.5, 0.5, False))
-    summary.observe(Consulted(6, 1, 0, 0, None, 0.5, False, True, "bystander", 0.5, 0.5, False))
-    summary.observe(Consulted(12, 1, 0, 0, None, 0.5, False, True, None, 0.5, 0.5, False))
-    summary.observe(MessagePosted(0, 0, 0, "generic"))
+    summary.observe(Consulted(0, 0, 0, 0, None, 0.5, True, False, None, 0.7, 0.5, True, 1, 1, None))
+    summary.observe(
+        Consulted(0, 1, 0, 0, None, 0.5, True, False, None, 0.7, 0.5, False, 1, 0, None)
+    )
+    summary.observe(
+        Consulted(6, 0, 0, 0, None, 0.5, False, True, "author", 0.5, 0.5, False, 1, 0, None)
+    )
+    summary.observe(
+        Consulted(6, 1, 0, 0, None, 0.5, False, True, "bystander", 0.5, 0.5, False, 1, 0, None)
+    )
+    summary.observe(
+        Consulted(12, 1, 0, 0, None, 0.5, False, True, None, 0.5, 0.5, False, 1, 0, None)
+    )
+    summary.observe(MessagePosted(0, 0, 0, "generic", 0, 0.0))
     assert list(summary.rows(Period(0, 0, 18))) == [
         AgentRunRow(0, 2, 1, 0.5, 1, 1.0, 1, 0),
         AgentRunRow(1, 3, 0, 0.0, 1, 0.0, 0, 1),
@@ -232,3 +254,70 @@ def test_every_built_in_component_can_be_run(tmp_path: Path, text: str) -> None:
     loaded = GASP.load(write(tmp_path, "seed: 3\ndays: 1\n" + text))
     result = run_single(GASP, loaded, tmp_path, run_id="components")
     assert dict(result.headline)["consultations"] == 128
+
+
+def test_speech_per_consultation_counts_consultations_not_messages() -> None:
+    summary = AgentRunSummary()
+    summary.observe(AgentDescribed(0, 0, 0.5, None, None, None, 0.5, 1.0, 1.0))
+    summary.observe(Consulted(0, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, True, 3, 3, None))
+    summary.observe(Consulted(6, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, False, 0, 0, None))
+    for number in range(3):
+        summary.observe(MessagePosted(0, number, 0, "a", number, 0.0))
+    assert list(summary.rows(Period(0, 0, 12))) == [
+        AgentRunRow(0, 2, 3, 0.5, None, None, None, None)
+    ]
+
+
+def test_type_summary_counts_intentions_by_how_they_ended() -> None:
+    summary = TypeRunSummary()
+    summary.observe(MessageTypeDescribed(0, "question", "task", "rate", "hours"))
+    summary.observe(MessageTypeDescribed(0, "off", "task", "rate", "hours"))
+    for number, (status, age) in enumerate(
+        [("expressed", 0.5), ("expressed", 1.5), ("expired", 2.0), ("replaced", 0.5)]
+    ):
+        message = number if status == "expressed" else None
+        summary.observe(
+            IntentionEnded(6, number, 0, "question", "task", 0, status, age, 0, message)
+        )
+    summary.observe(IntentionEnded(12, 4, 1, "question", "task", 6, "pending", 0.5, 1, None))
+    summary.observe("ignored")
+    assert list(summary.rows(Period(0, 0, 12))) == [
+        TypeRunRow("off", "task", 0, 0, 0, 0, 0, None, None),
+        TypeRunRow("question", "task", 5, 2, 1, 1, 1, 0.5, 1.0),
+    ]
+
+
+def test_message_types_are_built_with_their_components(tmp_path: Path) -> None:
+    text = (
+        "seed: 1\ndays: 1\nexpression_policy: gate_then_choose\n"
+        "message_types: {question: {domain: task, source: {type: rate, per_hour: 2}, "
+        "lifetime: {type: hours, hours: 1}}}\n"
+    )
+    loaded = GASP.load(write(tmp_path, text))
+    [question] = build_message_types(loaded)
+    assert (question.code, question.domain, question.source_name, question.lifetime_name) == (
+        "question",
+        "task",
+        "rate",
+        "hours",
+    )
+    assert (question.source, question.lifetime) == (RateSource(2.0), HoursLifetime(1.0))
+    assert build_model(loaded).policy == GateThenChoose()
+
+
+def test_intentions_still_pending_are_recorded_at_the_end_of_the_run(tmp_path: Path) -> None:
+    loaded = GASP.load(write(tmp_path, "seed: 3\nhours: 4\n"))
+    path = run_single(GASP, loaded, tmp_path / "out", run_id="intentions").path
+    intentions = rows(path / "tables" / "intentions.csv")
+    pending = [row for row in intentions if row["status"] == "pending"]
+    assert pending
+    assert {row["tick"] for row in pending} == {"48"}
+    assert {row["day"] for row in pending} == {"0"}
+    types = rows(path / "summary" / "types.csv")
+    assert [row["message_type"] for row in types] == sorted(row["message_type"] for row in types)
+    assert sum(int(row["intentions"]) for row in types) == len(intentions)
+    assert sum(int(row["expressed"]) for row in types) == len(
+        rows(path / "tables" / "messages.csv")
+    )
+    described = rows(path / "tables" / "message_types.csv")
+    assert {row["source"] for row in described} == {"rate"}

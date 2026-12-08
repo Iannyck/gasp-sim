@@ -4,10 +4,11 @@ The model (:mod:`gasp_sim.model`) publishes observations and does not depend on 
 recording layer (ADR-0015); this module declares how a GASP run is built from a loaded
 configuration and what is recorded:
 
-- observation tables (level ``full``): ``agents``, ``consultations``, ``messages``,
-  ``climate``, ``proxy_states`` (empty without proxy);
+- observation tables (level ``full``): ``agents``, ``message_types``, ``consultations``,
+  ``messages``, ``intentions``, ``climate``, ``proxy_states`` (empty without proxy);
 - summaries (both levels): ``windows`` (one row per time window), ``run`` (one row per
-  run) and ``agent_run`` (one row per member and run).
+  run), ``agent_run`` (one row per member and run) and ``types`` (one row per message
+  type and run).
 
 The *mean participation* of a period is the mean, over the updates of the climate of the
 team during the period, of the participation used for the update (members who wrote during
@@ -36,16 +37,28 @@ from gasp_sim.model.climate import CLIMATE_RULE
 from gasp_sim.model.config import PLUGIN_GROUP, GaspConfig, default_registry
 from gasp_sim.model.distributions import DISTRIBUTION
 from gasp_sim.model.expression import EXPRESSION_PROBABILITY
+from gasp_sim.model.intentions import (
+    EXPIRED,
+    EXPRESSED,
+    INTENTION_LIFETIME,
+    INTENTION_SOURCE,
+    PENDING,
+    REPLACED,
+    MessageType,
+)
 from gasp_sim.model.model import GaspModel
 from gasp_sim.model.observations import (
     AgentDescribed,
     ClimateUpdated,
     Consulted,
+    IntentionEnded,
     MessagePosted,
+    MessageTypeDescribed,
     ProxyEvaluated,
 )
 from gasp_sim.model.perception import CLIMATE_PERCEPTION
 from gasp_sim.model.personality import PERSONALITY_MAPPER, ListedPersonality
+from gasp_sim.model.policies import EXPRESSION_POLICY
 from gasp_sim.model.proxy import AFFECTIVE_PROXY, CELEBRATING, WAITING
 from gasp_sim.model.reactions import AUTHOR, BYSTANDER, COURAGE, REINFORCEMENT
 from gasp_sim.model.reading import READING_HABIT
@@ -60,8 +73,12 @@ __all__ = [
     "AgentRunSummary",
     "ParticipationRow",
     "ParticipationSummary",
+    "TypeRunRow",
+    "TypeRunSummary",
+    "build_message_types",
     "build_model",
     "check_config",
+    "check_message_types",
     "check_personality",
     "check_reactions",
     "check_windows",
@@ -90,6 +107,8 @@ def build_model(loaded: LoadedConfig[GaspConfig]) -> GaspModel:
             personality=registry.create(PERSONALITY_MAPPER, config.personality),
             courage=registry.create(COURAGE, config.reactions.courage),
             reinforcement=registry.create(REINFORCEMENT, config.reactions.reinforcement),
+            message_types=build_message_types(loaded),
+            policy=registry.create(EXPRESSION_POLICY, config.expression_policy),
             initial_climate=config.initial_climate,
             participation_window_hours=config.participation_window_hours,
             grid=config.time.grid(),
@@ -97,15 +116,61 @@ def build_model(loaded: LoadedConfig[GaspConfig]) -> GaspModel:
         )
 
 
+def build_message_types(loaded: LoadedConfig[GaspConfig]) -> list[MessageType]:
+    """Build the message types of a loaded configuration, with their components."""
+    registry = loaded.registry
+    return [
+        MessageType(
+            code,
+            parameters.domain,
+            registry.create(INTENTION_SOURCE, parameters.source),
+            registry.create(INTENTION_LIFETIME, parameters.lifetime),
+            getattr(parameters.source, RESERVED_COMPONENT_KEY),
+            getattr(parameters.lifetime, RESERVED_COMPONENT_KEY),
+        )
+        for code, parameters in loaded.config.message_types.items()
+    ]
+
+
 def check_config(loaded: LoadedConfig[GaspConfig]) -> list[ConfigIssue]:
     """Check settings that are valid one by one but not together.
 
     Returns the warnings of :func:`check_windows`; raises the errors of
-    :func:`check_personality` and :func:`check_reactions`.
+    :func:`check_personality`, :func:`check_reactions` and :func:`check_message_types`.
     """
     check_personality(loaded)
     check_reactions(loaded)
+    check_message_types(loaded)
     return check_windows(loaded)
+
+
+def check_message_types(loaded: LoadedConfig[GaspConfig]) -> None:
+    """Refuse a source always present whose intentions would live longer than a consultation.
+
+    An intention always present is there again at every consultation: a longer lifetime
+    would have no clear effect, and could be taken for one (ADR-0021).
+
+    Raises
+    ------
+    ConfigError
+        If a type has a source always present and a lifetime other than one consultation.
+    """
+    issues = []
+    for message_type in build_message_types(loaded):
+        if (
+            message_type.source.always_present()
+            and not message_type.lifetime.lasts_one_consultation()
+        ):
+            issues.append(
+                ConfigIssue(
+                    ("message_types", message_type.code, "lifetime"),
+                    f"the source {message_type.source_name!r} gives an intention at every "
+                    "consultation, so its lifetime has no effect: use 'lifetime: "
+                    "consultation', or a source at a rate ('rate') for intentions that wait",
+                )
+            )
+    if issues:
+        raise ConfigError(loaded.origin, issues, loaded.warnings)
 
 
 def check_personality(loaded: LoadedConfig[GaspConfig]) -> None:
@@ -479,6 +544,7 @@ class AgentRunSummary:
     def __init__(self) -> None:
         self._agents: list[int] = []
         self._consultations: dict[int, int] = {}
+        self._spoke: dict[int, int] = {}
         self._messages: dict[int, int] = {}
         self._proxy = False
         self._with_alert: dict[int, int] = {}
@@ -492,6 +558,7 @@ class AgentRunSummary:
         elif isinstance(observation, Consulted):
             agent = observation.agent
             self._consultations[agent] = self._consultations.get(agent, 0) + 1
+            self._spoke[agent] = self._spoke.get(agent, 0) + observation.spoke
             if observation.alert_seen is not None:
                 self._proxy = True
             if observation.alert_seen:
@@ -510,13 +577,13 @@ class AgentRunSummary:
         """Return one row per member."""
         for agent in self._agents:
             consultations = self._consultations.get(agent, 0)
-            messages = self._messages.get(agent, 0)
+            spoke = self._spoke.get(agent, 0)
             with_alert = self._with_alert.get(agent, 0)
             yield AgentRunRow(
                 agent=agent,
                 consultations=consultations,
-                messages=messages,
-                speech_per_consultation=messages / consultations if consultations else None,
+                messages=self._messages.get(agent, 0),
+                speech_per_consultation=spoke / consultations if consultations else None,
                 consultations_with_alert=with_alert if self._proxy else None,
                 speech_with_alert=(
                     self._spoke_with_alert[agent] / with_alert if with_alert else None
@@ -525,6 +592,95 @@ class AgentRunSummary:
                 rewards_as_bystander=(
                     self._roles.get((agent, BYSTANDER), 0) if self._proxy else None
                 ),
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class TypeRunRow:
+    """Intentions and silence of one message type over the whole run."""
+
+    message_type: str = field(metadata={"description": "Code of the message type."})
+    domain: str = field(metadata={"description": "Domain of the type."})
+    intentions: int = field(
+        metadata={
+            "description": (
+                "Intentions of this type that appeared during the run (expressed + expired + "
+                "replaced + pending at the end)."
+            ),
+            "unit": "intention",
+        }
+    )
+    expressed: int = field(metadata={"description": "Intentions expressed.", "unit": "intention"})
+    expired: int = field(
+        metadata={
+            "description": "Intentions whose lifetime ran out before they were expressed.",
+            "unit": "intention",
+        }
+    )
+    replaced: int = field(
+        metadata={
+            "description": "Intentions replaced by a newer one of the same type.",
+            "unit": "intention",
+        }
+    )
+    pending_at_end: int = field(
+        metadata={"description": "Intentions still pending at the end.", "unit": "intention"}
+    )
+    silence_share: float | None = field(
+        metadata={
+            "description": (
+                "Share of the ended intentions that were not expressed: (expired + replaced) / "
+                "(expressed + expired + replaced); empty if none ended."
+            ),
+            "unit": "1",
+        }
+    )
+    mean_age_at_expression_hours: float | None = field(
+        metadata={
+            "description": (
+                "Mean age of the intentions when expressed; empty if none was expressed."
+            ),
+            "unit": "hour",
+        }
+    )
+
+
+class TypeRunSummary:
+    """Aggregator of :class:`TypeRunRow`: one row per message type, in alphabetical order."""
+
+    def __init__(self) -> None:
+        self._domains: dict[str, str] = {}
+        self._counts: dict[tuple[str, str], int] = {}
+        self._ages: dict[str, list[float]] = {}
+
+    def observe(self, observation: object) -> None:
+        """Take one observation into account."""
+        if isinstance(observation, MessageTypeDescribed):
+            self._domains[observation.message_type] = observation.domain
+        elif isinstance(observation, IntentionEnded):
+            key = (observation.message_type, observation.status)
+            self._counts[key] = self._counts.get(key, 0) + 1
+            if observation.status == EXPRESSED:
+                self._ages.setdefault(observation.message_type, []).append(observation.age_hours)
+
+    def rows(self, period: Period) -> Iterator[TypeRunRow]:
+        """Return one row per message type."""
+        for code in sorted(self._domains):
+            expressed, expired, replaced, pending = (
+                self._counts.get((code, status), 0)
+                for status in (EXPRESSED, EXPIRED, REPLACED, PENDING)
+            )
+            ended = expressed + expired + replaced
+            yield TypeRunRow(
+                message_type=code,
+                domain=self._domains[code],
+                intentions=ended + pending,
+                expressed=expressed,
+                expired=expired,
+                replaced=replaced,
+                pending_at_end=pending,
+                silence_share=(expired + replaced) / ended if ended else None,
+                mean_age_at_expression_hours=_mean(self._ages.get(code, [])),
             )
 
 
@@ -539,8 +695,15 @@ def _share(states: Sequence[str], state: str) -> float | None:
 #: Observation tables of the GASP model.
 TABLES = (
     ObservationTable("agents", AgentDescribed, "One row per member of the team."),
+    ObservationTable("message_types", MessageTypeDescribed, "One row per message type of the run."),
     ObservationTable("consultations", Consulted, "One row per consultation of the channel."),
     ObservationTable("messages", MessagePosted, "One row per message of the team channel."),
+    ObservationTable(
+        "intentions",
+        IntentionEnded,
+        "One row per intention, when it ends (expressed, expired, replaced) or, if still "
+        "pending, at the end of the run.",
+    ),
     ObservationTable("climate", ClimateUpdated, "One row per update of the climate."),
     ObservationTable(
         "proxy_states",
@@ -571,6 +734,13 @@ SUMMARIES = (
         AgentRunSummary,
         per="run",
         description="Speech of each member over the whole run.",
+    ),
+    SummaryTable(
+        "types",
+        TypeRunRow,
+        TypeRunSummary,
+        per="run",
+        description="Intentions and silence of each message type over the whole run.",
     ),
 )
 

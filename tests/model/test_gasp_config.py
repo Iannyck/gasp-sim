@@ -80,6 +80,128 @@ def test_article_preset() -> None:
     assert loaded.warnings == ()
 
 
+INTENTION = {
+    "source": {"type": "rate", "per_hour": 0.5},
+    "lifetime": {"type": "hours", "hours": 2.0},
+}
+SIX = {
+    "help_request": "task",
+    "disagreement": "task",
+    "question": "task",
+    "help_response": "task",
+    "status_update": "task",
+    "socio_emotional": "socio_emotional",
+}
+ALWAYS = {"source": {"type": "always"}, "lifetime": {"type": "consultation"}}
+
+
+def speech(text: str) -> tuple[dict[str, object], dict[str, object]]:
+    resolved = parse_config(text, GaspConfig, default_registry()).resolved()
+    return resolved["message_types"], resolved["expression_policy"]
+
+
+def test_the_default_speech_model_is_intentions() -> None:
+    types, policy = speech("seed: 1\ndays: 1\n")
+    assert types == {code: {"domain": domain, **INTENTION} for code, domain in SIX.items()}
+    assert policy == {"type": "independent"}
+    assert speech("preset: intentions\nseed: 1\ndays: 1\n") == (types, policy)
+
+
+@pytest.mark.parametrize(
+    ("presets", "types", "policy"),
+    [
+        ("article", {"generic": {"domain": "unspecified", **ALWAYS}}, "independent"),
+        ("single_type", {"generic": {"domain": "unspecified", **ALWAYS}}, "independent"),
+        (
+            "[article, independent_types]",
+            {code: {"domain": domain, **ALWAYS} for code, domain in SIX.items()},
+            "independent",
+        ),
+        (
+            "[article, two_stage]",
+            {code: {"domain": domain, **ALWAYS} for code, domain in SIX.items()},
+            "gate_then_choose",
+        ),
+        (
+            "[article, intentions]",
+            {code: {"domain": domain, **INTENTION} for code, domain in SIX.items()},
+            "independent",
+        ),
+    ],
+)
+def test_speech_models_are_presets(presets: str, types: object, policy: str) -> None:
+    assert speech(f"preset: {presets}\nseed: 1\ndays: 1\n") == (types, {"type": policy})
+
+
+def test_the_message_types_of_a_file_replace_those_of_the_presets() -> None:
+    text = "preset: [article, intentions]\nseed: 1\nmessage_types: {question: {domain: task}}\n"
+    types, _ = speech(text)
+    assert types == {"question": {"domain": "task", **ALWAYS}}
+
+
+def test_a_combined_preset_keeps_the_setting_of_the_first_one() -> None:
+    loaded = parse_config("preset: [article, two_stage]\nseed: 1\n", GaspConfig, default_registry())
+    assert loaded.config.hours == 50
+    assert loaded.resolved()["perception"] == {"type": "shared"}
+
+
+@pytest.mark.parametrize(
+    ("types", "message"),
+    [
+        ("{}", "message_types: give at least one message type"),
+        ("{Help: {domain: task}}", "message_types: invalid code 'Help': a code starts with"),
+        ("{2a: {domain: task}}", "message_types: invalid code '2a'"),
+        ("{a: {source: always}}", "message_types → a → domain: required setting is missing"),
+        ("{a: {domain: tasks}}", "message_types → a → domain: must be one of: 'task', "),
+        ("{a: {domain: task, source: often}}", "unknown intention_source 'often'"),
+        (
+            "{a: {domain: task, source: {type: rate, per_hour: -1}}}",
+            "message_types → a → source → per_hour: must be at least 0 (got -1)",
+        ),
+        (
+            "{a: {domain: task, source: {type: rate, per_hour: 1}, lifetime: {type: hours, "
+            "hours: 0.1}}}",
+            "message_types → a → lifetime → hours: must be a whole number of 5-minute ticks",
+        ),
+        ("{a: {domain: task, lifetime: {type: hours, hours: 0}}}", "must be greater than 0"),
+        ("{a: {domain: task, sorce: always}}", "unknown setting; did you mean 'source'?"),
+    ],
+)
+def test_message_types_are_checked(types: str, message: str) -> None:
+    with pytest.raises(ConfigError) as caught:
+        parse_config(f"seed: 1\ndays: 1\nmessage_types: {types}\n", GaspConfig, default_registry())
+    assert any(message in str(issue) for issue in caught.value.errors), caught.value.errors
+
+
+def test_a_source_always_present_needs_a_lifetime_of_one_consultation(tmp_path: Path) -> None:
+    text = """\
+        seed: 1
+        days: 1
+        message_types:
+          a: {domain: task, source: always, lifetime: {type: hours, hours: 1}}
+          b: {domain: task, source: {type: rate, per_hour: 0}, lifetime: {type: hours, hours: 1}}
+        """
+    with pytest.raises(ConfigError) as caught:
+        GASP.load(write(tmp_path, text))
+    [issue] = caught.value.errors
+    assert issue.path == ("message_types", "a", "lifetime")
+    assert "use 'lifetime: consultation'" in issue.message
+
+
+def test_a_rate_of_zero_switches_a_type_off() -> None:
+    text = (
+        "seed: 1\ndays: 1\nmessage_types: {a: {domain: task, source: {type: rate, per_hour: 0}}}\n"
+    )
+    types, _ = speech(text)
+    assert types == {
+        "a": {
+            "domain": "task",
+            "source": {"type": "rate", "per_hour": 0.0},
+            "lifetime": {"type": "consultation"},
+        }
+    }
+
+
 def test_article_threshold_preset() -> None:
     loaded = parse_config("preset: article_threshold\nseed: 1\n", GaspConfig, default_registry())
     assert loaded.resolved()["climate_rule"] == {
@@ -209,7 +331,15 @@ EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "configs"
 
 
 @pytest.mark.parametrize(
-    "name", ["article.yaml", "article_big_five.yaml", "article_control.yaml", "default.yaml"]
+    "name",
+    [
+        "article.yaml",
+        "article_big_five.yaml",
+        "article_control.yaml",
+        "article_intentions.yaml",
+        "article_two_stage.yaml",
+        "default.yaml",
+    ],
 )
 def test_example_files_are_valid_without_warnings(name: str) -> None:
     assert GASP.load(EXAMPLES / name).warnings == ()
@@ -235,3 +365,28 @@ def test_the_control_example_differs_from_the_article_by_the_proxy_only() -> Non
     assert control.pop("proxy") == {"type": "none"}
     article.pop("proxy")
     assert control == article
+
+
+@pytest.mark.parametrize(
+    ("name", "policy"),
+    [("article_intentions.yaml", "independent"), ("article_two_stage.yaml", "gate_then_choose")],
+)
+def test_the_speech_examples_differ_from_the_article_by_the_speech_model_only(
+    name: str, policy: str
+) -> None:
+    article = GASP.load(EXAMPLES / "article.yaml").resolved()
+    other = GASP.load(EXAMPLES / name).resolved()
+    assert list(other.pop("message_types")) == [
+        "help_request",
+        "disagreement",
+        "question",
+        "help_response",
+        "status_update",
+        "socio_emotional",
+    ]
+    assert other.pop("expression_policy") == {"type": policy}
+    assert list(article.pop("message_types")) == ["generic"]
+    article.pop("expression_policy")
+    assert other.pop("preset") == ["article", name.removeprefix("article_").removesuffix(".yaml")]
+    article.pop("preset")
+    assert other == article

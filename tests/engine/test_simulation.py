@@ -13,6 +13,7 @@ from gasp_sim.core.simulation import (
     DayStarted,
     Simulation,
     SimulationFailedError,
+    SimulationFinishedError,
     StepCompleted,
 )
 
@@ -368,6 +369,71 @@ def test_day_start_phases_are_exposed() -> None:
     phase = FunctionPhase("start_day", lambda c: None)
     simulation = Simulation(phases=[], day_start_phases=[phase], streams=streams())
     assert simulation.day_start_phases == (phase,)
+
+
+# --------------------------------------------------------------------------- finish
+
+
+def test_finish_runs_the_end_phases_once_at_the_first_tick_not_executed() -> None:
+    trace: list[tuple[str, int]] = []
+    seen: list[object] = []
+    simulation = Simulation(
+        phases=[Recorder("work", trace)],
+        end_phases=[Recorder("report", trace), FunctionPhase("tell", lambda c: c.publish("end"))],
+        streams=streams(),
+    )
+    simulation.bus.subscribe(str, seen.append)
+    simulation.run(3)
+    assert not simulation.finished
+    simulation.finish()
+    assert trace == [("work", 0), ("work", 1), ("work", 2), ("report", 3)]
+    assert seen == ["end"]
+    assert simulation.finished
+    assert simulation.next_tick == 3
+
+
+def test_a_finished_simulation_cannot_step_or_finish_again() -> None:
+    simulation = Simulation(phases=[], streams=streams())
+    simulation.finish()
+    with pytest.raises(SimulationFinishedError, match="has been finished"):
+        simulation.step()
+    with pytest.raises(SimulationFinishedError, match="has been finished"):
+        simulation.finish()
+
+
+def test_a_failed_simulation_cannot_be_finished() -> None:
+    def broken(context: StepContext) -> None:
+        raise RuntimeError("phase failed")
+
+    simulation = Simulation(phases=[FunctionPhase("broken", broken)], streams=streams())
+    with pytest.raises(RuntimeError):
+        simulation.step()
+    with pytest.raises(SimulationFailedError):
+        simulation.finish()
+
+
+def test_a_failing_end_phase_marks_the_simulation_as_failed() -> None:
+    kept: list[StepContext] = []
+
+    def broken(context: StepContext) -> None:
+        kept.append(context)
+        raise RuntimeError("report failed")
+
+    simulation = Simulation(
+        phases=[], end_phases=[FunctionPhase("broken", broken)], streams=streams()
+    )
+    with pytest.raises(RuntimeError, match="report failed"):
+        simulation.finish()
+    assert simulation.failed
+    with pytest.raises(RuntimeError, match="context is closed"):
+        kept[0].publish("late")
+
+
+def test_end_phases_are_exposed_and_their_names_must_be_unique() -> None:
+    phase = FunctionPhase("report", lambda c: None)
+    assert Simulation(phases=[], end_phases=[phase], streams=streams()).end_phases == (phase,)
+    with pytest.raises(ValueError, match="phases share the name 'report'"):
+        Simulation(phases=[phase], end_phases=[phase], streams=streams())
 
 
 # --------------------------------------------------------------------------- run_days

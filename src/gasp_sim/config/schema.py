@@ -27,16 +27,18 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal, Self, Union, cast
 
-from pydantic import Field, create_model, field_validator, model_validator
+from pydantic import Field, TypeAdapter, create_model, field_validator, model_validator
 from pydantic.fields import FieldInfo
 
 from gasp_sim.config.base import (
+    ITEM,
     RESERVED_COMPONENT_KEY,
     ComponentParameters,
     ConfigSection,
     ExactHours,
     Hours,
     Slot,
+    mapped_section,
     slot_of,
 )
 from gasp_sim.core.clock import TimeGrid
@@ -111,9 +113,12 @@ class RunSettings(ConfigSection):
     Subclass it to describe the configuration of a model.
     """
 
-    preset: str | None = Field(
+    preset: str | tuple[str, ...] | None = Field(
         default=None,
-        description="Name of a preset whose values this file completes or overrides.",
+        description=(
+            "Name of a preset whose values this file completes or overrides, or a list of "
+            "presets applied in order (each one over the previous ones), the file last."
+        ),
     )
     plugins: tuple[str, ...] = Field(
         default=(),
@@ -148,6 +153,17 @@ class RunSettings(ConfigSection):
     recording: RecordingSettings = Field(
         default_factory=RecordingSettings, description="What is recorded during the run."
     )
+
+    @field_validator("preset", mode="before")
+    @classmethod
+    def _check_preset(cls, value: object) -> object:
+        names = value if isinstance(value, tuple) else (value,)
+        if value is not None and not all(isinstance(name, str) for name in names):
+            shown = "a list" if isinstance(value, tuple) else repr(value)
+            raise ValueError(
+                f"must be the name of a preset or a list of preset names (got {shown})"
+            )
+        return value
 
     @model_validator(mode="after")
     def _check_length(self) -> Self:
@@ -237,9 +253,11 @@ class BoundSchema[S: ConfigSection]:
 def bind_schema[S: ConfigSection](schema: type[S], registry: Registry) -> BoundSchema[S]:
     """Bind ``schema`` to the components registered in ``registry``.
 
-    Slots may be fields of the schema, of nested sections, or of the parameters of
-    components (not items of lists). A component cannot contain, directly or not, a
-    component of its own extension point.
+    Slots may be fields of the schema, of nested sections, of the parameters of
+    components, or of the sections held by a mapping of named sections (``dict[str, S]``;
+    their paths then hold :data:`~gasp_sim.config.base.ITEM` in place of the key), but not
+    of items of lists. A component cannot contain, directly or not, a component of its own
+    extension point.
 
     Raises
     ------
@@ -309,6 +327,12 @@ def _bind_section[S: ConfigSection](
             bound = _bind_section(annotation, registry, (*path, name), slots, within)
             if bound is not annotation:
                 overrides[name] = (bound, _bound_default(bound, info))
+            continue
+        item = mapped_section(annotation)
+        if item is not None:
+            bound_item = _bind_section(item, registry, (*path, name, ITEM), slots, within)
+            if bound_item is not item:
+                overrides[name] = _bound_mapping(bound_item, info)
     if not overrides:
         return section
     return cast(
@@ -385,6 +409,35 @@ def _bound_default(bound: type[ConfigSection], info: FieldInfo) -> Any:
     except ValueError:
         return Field(description=info.description)
     return Field(default=default, description=info.description)
+
+
+def _bound_mapping(item: type[ConfigSection], info: FieldInfo) -> tuple[Any, Any]:
+    """Annotation and field of a mapping of named sections whose sections hold slots.
+
+    The marks of the field (such as ``ReplacedWhole``) are kept. Its default, written as
+    plain data in the unbound schema, is validated with the bound sections; components are
+    written there as blocks with ``type`` (short forms are expanded in files and presets
+    only).
+
+    Raises
+    ------
+    TypeError
+        If the default is not a valid value of the bound mapping.
+    """
+    mapping = dict[str, item]  # type: ignore[valid-type]
+    annotation: Any = (
+        cast("Any", Annotated)[(mapping, *info.metadata)] if info.metadata else mapping
+    )
+    if info.is_required():
+        return annotation, Field(description=info.description)
+    try:
+        default = TypeAdapter(mapping).validate_python(info.get_default(call_default_factory=True))
+    except ValueError as error:
+        raise TypeError(
+            f"Invalid default of a mapping of {item.__name__} sections: write it as plain "
+            f"data, with every component as a block with 'type' ({error})."
+        ) from error
+    return annotation, Field(default_factory=lambda: dict(default), description=info.description)
 
 
 def _camel(name: str) -> str:

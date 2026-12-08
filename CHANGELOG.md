@@ -9,6 +9,36 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Message types and intentions (ADR-0021, refining ADR-0004): `message_types` gives each
+  type a code, a domain (`task`, `socio_emotional`, `unspecified`), the source of its
+  intentions (`always`, or `rate` with `per_hour`) and their lifetime (`consultation`, or
+  `hours`). A member has at most one pending intention per type; a new one replaces the
+  pending one. A rate of 0 switches a type off without shifting the draws of the others.
+- Expression policies (ADR-0021): `expression_policy: independent` (default; each pending
+  intention expressed or not) or `gate_then_choose` (decide to speak, then express one).
+- Speech models as presets: `single_type` (the article's), `independent_types`,
+  `two_stage` and `intentions` (the default: six types at 0.5 per working hour, pending
+  for at most 2 hours). The six default types are a simplified adaptation inspired by
+  Bales (1950); their rates and lifetimes are modelling assumptions without empirical
+  basis yet.
+- A list of presets, applied in order: `preset: [article, two_stage]`. A field marked
+  `ReplacedWhole` (`message_types`) is replaced as a whole by a later preset or the file.
+- Components inside the sections of a mapping of named sections (`dict[str, Section]`),
+  with short forms, error locations, duration checks and resolved configuration.
+- End of a run in the engine: `Simulation(end_phases=...)` and `Simulation.finish()`, which
+  runs them once at the first tick not executed; `run_single` calls it. A finished
+  simulation cannot step again (`SimulationFinishedError`).
+- Outputs: tables `message_types` and `intentions` (one row per intention: how it ended,
+  its age, the occasions let pass, the message that expressed it; intentions still pending
+  are reported at the end of the run); summary `types` (intentions and share of silence by
+  type); columns `pending_intentions`, `messages_sent` and `gate_passed` in
+  `consultations`, `intention` and `intention_age_hours` in `messages`.
+- Example files `article_intentions.yaml` and `article_two_stage.yaml` and their
+  reference runs; new random stream `intentions` (identifier 8).
+- Public API: the extension points `intention_source`, `intention_lifetime` and
+  `expression_policy` and their protocols, `MessageType`, `ReplacedWhole`,
+  `SimulationFinishedError`.
+
 - Big Five personality (ADR-0020): `personality: big_five` (default) draws extraversion
   and agreeableness for each member (beta distribution of mean 0.5 and standard deviation
   0.15 by default, or any distribution), each trait from its own random sub-stream;
@@ -146,6 +176,16 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The default speech model is `intentions`** (ADR-0021): files without preset change
+  results. With the values of this step, the default model shows no decline of
+  participation in the control condition and almost no effect of the proxy; this is a
+  known state of step 6.4a, to be revisited with the social risk and the intercept in
+  step 6.4b. Files with the `article` preset give the same results as before (new columns
+  and tables only).
+- `speech_per_consultation` in `agent_run` counts the consultations at which a member
+  wrote, not their messages (the same with a single type).
+- `preset` accepts a list of names; an invalid value now reads "must be the name of a
+  preset or a list of preset names".
 - The default personality is `big_five`, and the default courage weight is 0.4 (`log_odds`:
   0.8): files without preset change results; files with the `article` preset do not.
 - The default standard deviation of the `beta` distribution is 0.15 (was 0.1).

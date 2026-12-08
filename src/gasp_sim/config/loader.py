@@ -8,8 +8,10 @@ its location in the file and the rule it breaks:
    as text.
 2. **Plugins**: the modules or files listed under ``plugins:`` are loaded into a copy of
    the registry, so that their components can be selected.
-3. **Preset**: if the file names a ``preset:``, the values of the file are merged over
-   those of the preset (:func:`merge`).
+3. **Presets**: if the file names a ``preset:`` (a name, or a list of names applied in
+   order), the values of the file are merged over those of the presets (:func:`merge`).
+   A field marked ``ReplacedWhole`` (the message types of the GASP model) is replaced as a
+   whole by a later preset or by the file (ADR-0021).
 4. **Validation** against the schema bound to the registry: unknown settings, missing
    settings, wrong types and values out of bounds; no silent conversion.
 5. **Durations** in hours are checked against the time grid: a duration that must be a
@@ -37,7 +39,14 @@ from pydantic import ValidationError
 from pydantic.fields import FieldInfo
 from pydantic_core import ErrorDetails
 
-from gasp_sim.config.base import RESERVED_COMPONENT_KEY, ConfigSection, DurationCheck
+from gasp_sim.config.base import (
+    ITEM,
+    RESERVED_COMPONENT_KEY,
+    ConfigSection,
+    DurationCheck,
+    mapped_section,
+    replaced_whole,
+)
 from gasp_sim.config.schema import (
     BoundSchema,
     RunSettings,
@@ -217,15 +226,12 @@ def parse_config[S: RunSettings](
     raw = _read_yaml(text, origin)
     registry = _load_plugins(raw, registry, origin, base_dir)
     bound = bind_schema(schema, registry)
+    whole = _whole_paths(bound.model)
     short: dict[Location, str] = {}
-    preset = _preset_values(raw, registry, bound, origin, short)
-    raw = _expand_short_forms(raw, bound, short, base=preset)
+    preset = _preset_values(raw, registry, bound, origin, short, whole)
+    raw = _expand_short_forms(raw, bound, short, base=preset, whole=whole)
     if preset is not None:
-        if "days" in raw or "hours" in raw:
-            # The length of a run is one setting, written in days or in hours: when the file
-            # gives it, it replaces the length of the preset in either unit.
-            preset = {key: value for key, value in preset.items() if key not in _LENGTH}
-        raw = merge(preset, raw)
+        raw = _merge_over(preset, raw, whole)
     try:
         config = bound.model.model_validate(raw)
     except ValidationError as error:
@@ -250,12 +256,18 @@ def parse_config[S: RunSettings](
     )
 
 
-def merge(base: Mapping[str, Any], override: Mapping[str, Any]) -> dict[str, Any]:
+def merge(
+    base: Mapping[str, Any],
+    override: Mapping[str, Any],
+    *,
+    whole: Iterable[tuple[str, ...]] = (),
+) -> dict[str, Any]:
     """Merge configuration values: those of ``override`` win.
 
     Groups of settings are merged setting by setting. A component block whose ``type``
     differs from the one in ``base`` replaces it entirely, since the parameters of one
-    component mean nothing to another. Lists and single values are replaced.
+    component mean nothing to another. Lists and single values are replaced, and so are the
+    groups at the paths listed in ``whole`` (fields marked ``ReplacedWhole``).
 
     Examples
     --------
@@ -263,20 +275,62 @@ def merge(base: Mapping[str, Any], override: Mapping[str, Any]) -> dict[str, Any
     {'rule': {'type': 'a', 'x': 1, 'y': 3}}
     >>> merge({"rule": {"type": "a", "x": 1}}, {"rule": {"type": "b"}})
     {'rule': {'type': 'b'}}
+    >>> merge({"kinds": {"a": {"n": 1}}}, {"kinds": {"b": {"n": 2}}}, whole=[("kinds",)])
+    {'kinds': {'b': {'n': 2}}}
     """
+    return _merge(base, override, frozenset(whole), ())
+
+
+def _merge(
+    base: Mapping[str, Any],
+    override: Mapping[str, Any],
+    whole: frozenset[tuple[str, ...]],
+    path: tuple[str, ...],
+) -> dict[str, Any]:
     result = dict(base)
     for key, value in override.items():
         previous = result.get(key)
+        here = (*path, key)
         if (
-            isinstance(previous, Mapping)
+            here not in whole
+            and isinstance(previous, Mapping)
             and isinstance(value, Mapping)
             and value.get(RESERVED_COMPONENT_KEY, previous.get(RESERVED_COMPONENT_KEY))
             == previous.get(RESERVED_COMPONENT_KEY)
         ):
-            result[key] = merge(previous, value)
+            result[key] = _merge(previous, value, whole, here)
         else:
             result[key] = value
     return result
+
+
+def _merge_over(
+    base: Mapping[str, Any], override: Mapping[str, Any], whole: frozenset[tuple[str, ...]]
+) -> dict[str, Any]:
+    """Merge ``override`` (a file or a later preset) over ``base`` (the presets so far).
+
+    The length of a run is one setting, written in days or in hours: when ``override``
+    gives it, it replaces the length of ``base`` in either unit.
+    """
+    if "days" in override or "hours" in override:
+        base = {key: value for key, value in base.items() if key not in _LENGTH}
+    return merge(base, override, whole=whole)
+
+
+def _whole_paths(section: type[ConfigSection]) -> frozenset[tuple[str, ...]]:
+    """Paths of the fields marked ``ReplacedWhole``, in the schema and its sections."""
+    found: set[tuple[str, ...]] = set()
+
+    def walk(current: type[ConfigSection], path: tuple[str, ...]) -> None:
+        for name, info in current.model_fields.items():
+            if replaced_whole(info):
+                found.add((*path, name))
+            annotation = info.annotation
+            if isinstance(annotation, type) and issubclass(annotation, ConfigSection):
+                walk(annotation, (*path, name))
+
+    walk(section, ())
+    return frozenset(found)
 
 
 # --------------------------------------------------------------------------- YAML
@@ -389,16 +443,42 @@ def _preset_values(
     bound: BoundSchema[Any],
     origin: str,
     short: dict[Location, str],
+    whole: frozenset[tuple[str, ...]],
 ) -> dict[str, Any] | None:
-    """Return the values of the preset chosen by the file, short forms expanded, if any."""
-    preset_name = raw.get("preset")
-    if not isinstance(preset_name, str):
-        return None
-    try:
-        preset = registry.preset(preset_name)
-    except UnknownNameError as error:
-        raise ConfigError(origin, [ConfigIssue(("preset",), _lower_first(str(error)))]) from None
-    return _expand_short_forms(_normalise(preset.values), bound, short)
+    """Return the values of the presets chosen by the file, merged in order, if any.
+
+    Short forms are expanded in each preset before it is merged over the previous ones.
+    """
+    chosen = raw.get("preset")
+    if isinstance(chosen, str):
+        names: tuple[str, ...] = (chosen,)
+        locations: tuple[Location, ...] = (("preset",),)
+    elif isinstance(chosen, tuple) and all(isinstance(name, str) for name in chosen):
+        names = chosen
+        locations = tuple(("preset", index) for index in range(len(chosen)))
+    else:
+        return None  # absent, or reported by the validation
+    errors = []
+    if not names:
+        errors.append(ConfigIssue(("preset",), "the list of presets is empty"))
+    presets = []
+    for index, (name, location) in enumerate(zip(names, locations, strict=True)):
+        if name in names[:index]:
+            errors.append(ConfigIssue(location, f"preset {name!r} is already in the list"))
+            continue
+        try:
+            presets.append(registry.preset(name))
+        except UnknownNameError as error:
+            errors.append(ConfigIssue(location, _lower_first(str(error))))
+    if errors:
+        raise ConfigError(origin, errors)
+    values: dict[str, Any] = {}
+    for preset in presets:
+        expanded = _expand_short_forms(
+            _normalise(preset.values), bound, short, base=values, whole=whole
+        )
+        values = _merge_over(values, expanded, whole)
+    return values
 
 
 # --------------------------------------------------------------------------- short forms
@@ -410,15 +490,17 @@ def _expand_short_forms(
     short: dict[Location, str],
     *,
     base: Mapping[str, Any] | None = None,
+    whole: frozenset[tuple[str, ...]] = frozenset(),
 ) -> dict[str, Any]:
     """Write every component chosen by its name alone as a block (ADR-0018).
 
-    ``proxy: none`` becomes ``proxy: {type: none}``, in the schema and inside components.
-    This happens before the preset is merged, so that a short form keeps the parameters
-    that the preset gives to the same component. ``base`` holds the (expanded) values of
-    the preset: a block of the file that does not repeat the name of its component takes
-    it from there. The locations written in short form are added to ``short``, with the
-    name of their component.
+    ``proxy: none`` becomes ``proxy: {type: none}``, in the schema, inside components and
+    inside the sections of a mapping of named sections. This happens before the preset is
+    merged, so that a short form keeps the parameters that the preset gives to the same
+    component. ``base`` holds the (expanded) values of the preset: a block of the file that
+    does not repeat the name of its component takes it from there, except under a field
+    replaced as a whole (``whole``). The locations written in short form are added to
+    ``short``, with the name of their component.
     """
 
     def walk(
@@ -448,12 +530,31 @@ def _expand_short_forms(
                 continue
             info = section.model_fields.get(name)
             annotation = info.annotation if info is not None else None
-            if (
-                isinstance(value, Mapping)
-                and isinstance(annotation, type)
-                and issubclass(annotation, ConfigSection)
-            ):
+            if not isinstance(value, Mapping):
+                continue
+            if isinstance(annotation, type) and issubclass(annotation, ConfigSection):
                 result[name] = walk(value, annotation, scope, inner, here, below)
+                continue
+            item = mapped_section(annotation)
+            if item is not None:
+                if here in whole:
+                    below = {}
+                items = {}
+                for key, entry in value.items():
+                    under_entry = below.get(key)
+                    items[key] = (
+                        walk(
+                            entry,
+                            item,
+                            scope,
+                            (*inner, ITEM),
+                            (*here, key),
+                            under_entry if isinstance(under_entry, Mapping) else {},
+                        )
+                        if isinstance(entry, Mapping)
+                        else entry
+                    )
+                result[name] = items
         return result
 
     return walk(data, bound.model, bound.slots, (), (), base or {})
@@ -462,13 +563,22 @@ def _expand_short_forms(
 def _type_first(data: dict[str, Any], slots: Mapping[tuple[str, ...], SlotBinding]) -> None:
     """Write the name of every component first, as people write it, also inside components."""
     for path, binding in slots.items():
-        parent = data
-        for name in path[:-1]:
-            parent = parent[name]
-        selection = parent[path[-1]]
-        tag = selection.pop(RESERVED_COMPONENT_KEY)
-        parent[path[-1]] = {RESERVED_COMPONENT_KEY: tag, **selection}
-        _type_first(parent[path[-1]], binding.slots_of(tag))
+        for parent in _parents(data, path[:-1]):
+            selection = parent[path[-1]]
+            tag = selection.pop(RESERVED_COMPONENT_KEY)
+            parent[path[-1]] = {RESERVED_COMPONENT_KEY: tag, **selection}
+            _type_first(parent[path[-1]], binding.slots_of(tag))
+
+
+def _parents(data: dict[str, Any], path: tuple[str, ...]) -> Iterator[dict[str, Any]]:
+    """Yield the groups of settings at ``path``; :data:`ITEM` stands for every key of a mapping."""
+    if not path:
+        yield data
+        return
+    head, rest = path[0], path[1:]
+    children = data.values() if head == ITEM else (data[head],)
+    for child in children:
+        yield from _parents(child, rest)
 
 
 # --------------------------------------------------------------------------- validation errors
@@ -507,6 +617,7 @@ def _resolve(
     scope: Mapping[tuple[str, ...], SlotBinding] = bound.slots
     relative: list[str | int] = []
     expected_tag: SlotBinding | None = None
+    item_section: type[ConfigSection] | None = None
     for item in loc:
         if expected_tag is not None and isinstance(item, str) and item in expected_tag.members:
             section = expected_tag.members[item]
@@ -515,6 +626,12 @@ def _resolve(
             expected_tag = None
             continue
         path.append(item)
+        if item_section is not None:
+            # A key of a mapping of named sections: slots inside are found under ITEM.
+            relative.append(ITEM)
+            expected_tag = scope.get(tuple(str(part) for part in relative))
+            parent, section, item_section = section, item_section, None
+            continue
         relative.append(item)
         expected_tag = scope.get(tuple(str(part) for part in relative))
         field = section.model_fields.get(str(item)) if section is not None else None
@@ -524,6 +641,7 @@ def _resolve(
             section = annotation
         else:
             section = None
+            item_section = mapped_section(annotation)
     return tuple(path), parent, expected_tag
 
 
@@ -699,6 +817,10 @@ def _durations(section: ConfigSection, path: Location) -> Iterator[_Duration]:
                 yield (*path, name), float(value), check
         elif isinstance(value, ConfigSection):
             yield from _durations(value, (*path, name))
+        elif isinstance(value, Mapping):
+            for key, item in value.items():
+                if isinstance(item, ConfigSection):
+                    yield from _durations(item, (*path, name, key))
 
 
 def _raw_durations(bound: BoundSchema[Any], raw: Mapping[str, Any]) -> Iterator[_Duration]:
@@ -723,6 +845,7 @@ def _raw_durations(bound: BoundSchema[Any], raw: Mapping[str, Any]) -> Iterator[
                     yield here, float(value), check
             elif isinstance(value, Mapping):
                 annotation = info.annotation
+                item = mapped_section(annotation)
                 if slot is not None:
                     tag = value.get(RESERVED_COMPONENT_KEY)
                     member = slot.members.get(tag) if isinstance(tag, str) else None
@@ -730,6 +853,10 @@ def _raw_durations(bound: BoundSchema[Any], raw: Mapping[str, Any]) -> Iterator[
                         yield from walk(member, value, here, slot.slots_of(str(tag)), ())
                 elif isinstance(annotation, type) and issubclass(annotation, ConfigSection):
                     yield from walk(annotation, value, here, scope, inner)
+                elif item is not None:
+                    for key, entry in value.items():
+                        if isinstance(entry, Mapping):
+                            yield from walk(item, entry, (*here, key), scope, (*inner, ITEM))
 
     return walk(bound.model, raw, (), bound.slots, ())
 
