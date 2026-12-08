@@ -15,7 +15,9 @@ consultation only. Their impression of the climate does not change. Two componen
 
 - ``climate`` (default): the member decides with a *decision climate* raised by the alert,
   ``min(1, perceived + weight * proxy_sensitivity)``. The effect goes through the same
-  channel as the climate, so it is read on the same scale.
+  channel as the climate, so it is read on the same scale. The default weight, 0.4, gives
+  the average member of the Big Five (sensitivity about 0.5) a rise of about 0.2: roughly
+  what brings them back to the neutral climate while the dog is sad (ADR-0019, ADR-0020).
 - ``log_odds``: ``weight * proxy_sensitivity`` is added to the log-odds of the probability
   of speaking, whatever the expression probability. Another functional form, for
   sensitivity analyses (ODD 7.3, methodological safeguard).
@@ -109,11 +111,12 @@ class ClimateCourageParameters(ComponentParameters):
     """The alert raises the climate with which a member decides."""
 
     weight: float = Field(
-        default=0.2,
+        default=0.4,
         ge=0,
         description=(
             "Rise of the decision climate for a member of sensitivity 1 who sees the alert "
-            "(0: no courage)."
+            "(0: no courage). With the Big Five, the average member (sensitivity about 0.5) "
+            "gets about half of it."
         ),
     )
 
@@ -122,11 +125,12 @@ class LogOddsCourageParameters(ComponentParameters):
     """The alert raises the log-odds of speaking."""
 
     weight: float = Field(
-        default=0.4,
+        default=0.8,
         ge=0,
         description=(
             "Rise of the log-odds of speaking for a member of sensitivity 1 who sees the "
-            "alert (0: no courage)."
+            "alert (0: no courage); 0.8 matches the default of 'climate' with the default "
+            "logistic probability."
         ),
     )
 

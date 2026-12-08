@@ -110,10 +110,10 @@ def test_same_configuration_seed_and_identifier_give_identical_files(tmp_path: P
 def test_participation_summary() -> None:
     summary = ParticipationSummary()
     for agent in range(4):
-        summary.observe(AgentDescribed(0, agent, 0.5, None, 1.0, 1.0))
+        summary.observe(AgentDescribed(0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0))
     empty = next(iter(summary.rows(Period(0, 0, 6))))
     assert empty == ParticipationRow(
-        0, 0, 0.0, None, None, None, None, None, None, None, None, None, None, None
+        0, 0, 0.0, None, None, None, None, None, None, None, None, None, None, None, None, None
     )
     summary.observe(Consulted(6, 0, 0, 0, None, 0.4, None, None, None, 0.4, 0.5, True))
     summary.observe(Consulted(6, 1, 0, 0, None, 0.6, None, None, None, 0.6, 0.5, False))
@@ -137,15 +137,29 @@ def test_participation_summary() -> None:
         episodes=None,
         waiting_share=None,
         celebrating_share=None,
+        mean_extraversion=None,
+        mean_agreeableness=None,
     )
     # The climate at the end of a period without update is the last one seen.
     assert next(iter(summary.rows(Period(2, 18, 24)))).climate_at_end == 0.55
 
 
+def test_participation_summary_gives_the_composition_of_the_team() -> None:
+    summary = ParticipationSummary()
+    summary.observe(AgentDescribed(0, 0, 0.5, None, 0.2, 0.9, 0.2, 0.9, 0.2))
+    summary.observe(AgentDescribed(0, 1, 0.5, None, 0.6, 0.5, 0.6, 0.5, 0.6))
+    [row] = summary.rows(Period(0, 0, 6))
+    assert row.mean_extraversion == pytest.approx(0.4)
+    assert row.mean_agreeableness == pytest.approx(0.7)
+    # The composition is the same in every period.
+    [row] = summary.rows(Period(1, 6, 12))
+    assert row.mean_extraversion == pytest.approx(0.4)
+
+
 def test_participation_summary_with_a_proxy() -> None:
     summary = ParticipationSummary()
     for agent in range(2):
-        summary.observe(AgentDescribed(0, agent, 0.5, None, 1.0, 1.0))
+        summary.observe(AgentDescribed(0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0))
     summary.observe(ProxyEvaluated(0, "napping", False, False, None, False))
     summary.observe(ProxyEvaluated(1, "waiting", True, False, 0, True))
     summary.observe(Consulted(1, 0, 0, 0, None, 0.4, True, False, None, 0.6, 0.5, True))
@@ -173,7 +187,7 @@ def test_participation_summary_without_members() -> None:
 def test_agent_run_summary() -> None:
     summary = AgentRunSummary()
     for agent in range(3):
-        summary.observe(AgentDescribed(0, agent, 0.5, None, 1.0, 1.0))
+        summary.observe(AgentDescribed(0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0))
     summary.observe(Consulted(0, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, True))
     summary.observe(Consulted(6, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, False))
     summary.observe(Consulted(0, 1, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, False))
@@ -189,7 +203,7 @@ def test_agent_run_summary() -> None:
 def test_agent_run_summary_with_a_proxy() -> None:
     summary = AgentRunSummary()
     for agent in range(2):
-        summary.observe(AgentDescribed(0, agent, 0.5, None, 1.0, 1.0))
+        summary.observe(AgentDescribed(0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0))
     summary.observe(Consulted(0, 0, 0, 0, None, 0.5, True, False, None, 0.7, 0.5, True))
     summary.observe(Consulted(0, 1, 0, 0, None, 0.5, True, False, None, 0.7, 0.5, False))
     summary.observe(Consulted(6, 0, 0, 0, None, 0.5, False, True, "author", 0.5, 0.5, False))

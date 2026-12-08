@@ -112,7 +112,7 @@ def test_reactions_and_personality_are_built_from_the_configuration() -> None:
 def test_a_short_form_selects_the_courage() -> None:
     text = "seed: 1\ndays: 1\nreactions: {courage: log_odds}\n"
     resolved = parse_config(text, GaspConfig, default_registry()).resolved()
-    assert resolved["reactions"]["courage"] == {"type": "log_odds", "weight": 0.4}
+    assert resolved["reactions"]["courage"] == {"type": "log_odds", "weight": 0.8}
 
 
 @pytest.mark.parametrize(

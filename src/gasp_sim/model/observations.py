@@ -32,6 +32,30 @@ class AgentDescribed:
             "unit": "1",
         }
     )
+    extraversion: float | None = field(
+        metadata={
+            "description": (
+                "Extraversion of the member (Big Five), from 0 to 1; empty without personality "
+                "profile ('fixed')."
+            ),
+            "unit": "1",
+        }
+    )
+    agreeableness: float | None = field(
+        metadata={
+            "description": (
+                "Agreeableness of the member (Big Five), from 0 to 1; empty without "
+                "personality profile ('fixed')."
+            ),
+            "unit": "1",
+        }
+    )
+    speak_propensity: float = field(
+        metadata={
+            "description": "Propensity of the member to speak up (0.5: neutral).",
+            "unit": "1",
+        }
+    )
     proxy_sensitivity: float = field(
         metadata={
             "description": "Sensitivity of the member to the alert of the proxy (courage).",

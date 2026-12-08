@@ -1,5 +1,6 @@
 """Tests of the GASP model with a proxy: order of a tick, courage, reinforcement (ADR-0019)."""
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -20,7 +21,7 @@ from gasp_sim.model.observations import (
     ProxyEvaluated,
 )
 from gasp_sim.model.perception import IndividualMemoryPerception, SharedPerception
-from gasp_sim.model.personality import FixedPersonality, Traits
+from gasp_sim.model.personality import FixedPersonality, ListedPersonality, Traits
 from gasp_sim.model.proxy import (
     CELEBRATING,
     NAPPING,
@@ -296,3 +297,42 @@ class Broken:
 
     def reinforce(self, impression: float, *, author: bool, sensitivity: float) -> float:
         return 2.0
+
+
+# --------------------------------------------------------------------------- personality
+
+
+def test_members_are_described_with_their_profile_and_propensity() -> None:
+    profiles = (
+        {"extraversion": 0.9, "agreeableness": 0.1},
+        {"extraversion": 0.1, "agreeableness": 0.9},
+    )
+    model = make(team_size=2, personality=ListedPersonality(profiles))
+    agents = of(AgentDescribed, run(model, 1))
+    assert [(a.extraversion, a.agreeableness, a.speak_propensity) for a in agents] == [
+        (0.9, 0.1, 0.9),
+        (0.1, 0.9, 0.1),
+    ]
+    assert [a.proxy_sensitivity for a in agents] == [0.1, 0.9]
+
+
+def test_the_propensity_changes_the_probability_by_its_weight() -> None:
+    def probability(propensity: float) -> float:
+        model = make(
+            team_size=2,
+            safety=Listed([0.5, 0.5]),
+            personality=FixedPersonality(1.0, 1.0, propensity),
+        )
+        return of(Consulted, run(model, 1))[0].probability
+
+    neutral, high = probability(0.5), probability(1.0)
+    assert math.log(high / (1 - high)) - math.log(neutral / (1 - neutral)) == pytest.approx(0.5)
+
+
+def test_a_profile_out_of_range_is_refused() -> None:
+    class Wrong:
+        def traits(self, agent: int, rng: np.random.Generator) -> Traits:
+            return Traits(0.5, 0.5, 0.5, {"extraversion": 1.5})
+
+    with pytest.raises(ValueError, match="extraversion must be a number in"):
+        make(personality=Wrong())

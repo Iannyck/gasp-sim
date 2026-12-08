@@ -51,11 +51,18 @@ expression:
                                  # the time (speaking in public has a cost)
   safety_weight: 2.0             # least safe vs safest member
   climate_weight: 2.0            # silent vs fully active perceived climate
+  propensity_weight: 1.0         # least vs most inclined to speak (from extraversion)
 
 personality:
-  type: fixed                    # the same sensitivities for every member
-  proxy_sensitivity: 1.0         # how much the alert of the proxy gives courage (0 to 1)
-  reward_sensitivity: 1.0        # how much its reward reinforces (0 to 1)
+  type: big_five                 # a Big Five profile drawn for each member; or: listed
+                                 # (one profile per member), fixed (no profile)
+  traits:                        # distribution of each trait in the team
+    extraversion: {type: beta, mean: 0.5, sd: 0.15}    # or: {type: uniform, low: 0, high: 1}
+    agreeableness: {type: beta, mean: 0.5, sd: 0.15}
+  # Each parameter = low + (high - low) * its trait; by default, the trait itself.
+  proxy_sensitivity: {low: 0.0, high: 1.0}   # courage at the alert, from agreeableness
+  reward_sensitivity: {low: 0.0, high: 1.0}  # reinforcement by the reward, from extraversion
+  speak_propensity: {low: 0.0, high: 1.0}    # propensity to speak, from extraversion
 
 proxy:                           # the affective proxy; "proxy: none" for the control condition
   type: gasp                     # the dog of the article: napping, waiting (sad), celebrating
@@ -70,7 +77,8 @@ proxy:                           # the affective proxy; "proxy: none" for the co
 reactions:                       # how members react to the signal of the proxy
   courage:
     type: climate                # the sad dog raises the climate with which members decide...
-    weight: 0.2                  # ...by 0.2, one fifth of the scale; or: log_odds (weight 0.4)
+    weight: 0.4                  # ...by 0.4 x the sensitivity of the member (about 0.2 for
+                                 # an average member); or: log_odds (weight 0.8)
   reinforcement:
     type: climate                # the happy dog moves impressions of the climate towards 1...
     weight: 0.0                  # ...by this share of the gap (0: no reinforcement)

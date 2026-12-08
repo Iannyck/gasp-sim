@@ -37,11 +37,18 @@ def test_defaults() -> None:
         "intercept": -0.5,
         "safety_weight": 2.0,
         "climate_weight": 2.0,
+        "propensity_weight": 1.0,
     }
+    identity = {"low": 0.0, "high": 1.0}
     assert resolved["personality"] == {
-        "type": "fixed",
-        "proxy_sensitivity": 1.0,
-        "reward_sensitivity": 1.0,
+        "type": "big_five",
+        "traits": {
+            "extraversion": {"type": "beta", "mean": 0.5, "sd": 0.15},
+            "agreeableness": {"type": "beta", "mean": 0.5, "sd": 0.15},
+        },
+        "proxy_sensitivity": identity,
+        "reward_sensitivity": identity,
+        "speak_propensity": identity,
     }
     assert resolved["proxy"] == {
         "type": "gasp",
@@ -51,7 +58,7 @@ def test_defaults() -> None:
         "start_after_hours": 0.0,
     }
     assert resolved["reactions"] == {
-        "courage": {"type": "climate", "weight": 0.2},
+        "courage": {"type": "climate", "weight": 0.4},
         "reinforcement": {"type": "climate", "weight": 0.0, "bystander_share": 0.0},
     }
 
@@ -201,7 +208,9 @@ def test_the_unbound_schema_holds_a_placeholder_for_the_reactions() -> None:
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "configs"
 
 
-@pytest.mark.parametrize("name", ["article.yaml", "article_control.yaml", "default.yaml"])
+@pytest.mark.parametrize(
+    "name", ["article.yaml", "article_big_five.yaml", "article_control.yaml", "default.yaml"]
+)
 def test_example_files_are_valid_without_warnings(name: str) -> None:
     assert GASP.load(EXAMPLES / name).warnings == ()
 
@@ -210,6 +219,14 @@ def test_the_default_example_shows_the_defaults() -> None:
     shown = GASP.load(EXAMPLES / "default.yaml").resolved()
     defaults = parse_config("seed: 42\ndays: 10\n", GaspConfig, default_registry()).resolved()
     assert shown == defaults
+
+
+def test_the_big_five_example_differs_from_the_article_by_the_personality_only() -> None:
+    article = GASP.load(EXAMPLES / "article.yaml").resolved()
+    big_five = GASP.load(EXAMPLES / "article_big_five.yaml").resolved()
+    assert big_five.pop("personality")["type"] == "big_five"
+    article.pop("personality")
+    assert big_five == article
 
 
 def test_the_control_example_differs_from_the_article_by_the_proxy_only() -> None:

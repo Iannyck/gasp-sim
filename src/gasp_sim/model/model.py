@@ -22,6 +22,7 @@ configuration file.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from gasp_sim.core.clock import TimeGrid
@@ -96,6 +97,8 @@ class _Member:
     impression: float | None
     proxy_sensitivity: float
     reward_sensitivity: float
+    speak_propensity: float
+    profile: Mapping[str, float]
     previous: int | None = None
     last_spoke: int | None = None
     rewarded_episode: int | None = None
@@ -137,7 +140,7 @@ class GaspModel:
     proxy : AffectiveProxy, optional
         The affective proxy (default: none, the control condition).
     personality : PersonalityMapper, optional
-        Traits of the members (default: every sensitivity at 1).
+        Traits of the members (default: every sensitivity at 1, neutral propensity).
     courage : Courage, optional
         Reaction to the alert of the proxy (default: decision climate raised by 0.2).
     reinforcement : Reinforcement, optional
@@ -244,6 +247,8 @@ class GaspModel:
             impression=perception.initial_impression(self.streams.agent("perception", agent)),
             proxy_sensitivity=_check_unit("proxy sensitivity", traits.proxy_sensitivity),
             reward_sensitivity=_check_unit("reward sensitivity", traits.reward_sensitivity),
+            speak_propensity=_check_unit("propensity to speak", traits.speak_propensity),
+            profile={name: _check_unit(name, value) for name, value in traits.profile.items()},
         )
 
     # ----------------------------------------------------------------- phases
@@ -258,8 +263,11 @@ class GaspModel:
                         agent,
                         member.safety,
                         member.impression,
-                        member.proxy_sensitivity,
-                        member.reward_sensitivity,
+                        extraversion=member.profile.get("extraversion"),
+                        agreeableness=member.profile.get("agreeableness"),
+                        speak_propensity=member.speak_propensity,
+                        proxy_sensitivity=member.proxy_sensitivity,
+                        reward_sensitivity=member.reward_sensitivity,
                     )
                 )
         for agent in range(self.team_size):
@@ -351,7 +359,9 @@ class GaspModel:
             probability = _check_unit(
                 f"probability of speaking of member {agent}",
                 self.courage.probability(
-                    self.expression.probability(SpeakerView(member.safety, decision_climate)),
+                    self.expression.probability(
+                        SpeakerView(member.safety, decision_climate, member.speak_propensity)
+                    ),
                     alert=alert,
                     sensitivity=member.proxy_sensitivity,
                 ),

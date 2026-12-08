@@ -56,7 +56,7 @@ def test_every_extension_point_has_its_built_in_components() -> None:
         "courage": ("climate", "log_odds"),
         "distribution": ("beta", "constant", "uniform"),
         "expression_probability": ("linear", "logistic"),
-        "personality_mapper": ("fixed",),
+        "personality_mapper": ("big_five", "fixed", "listed"),
         "proxy_trigger": ("participation", "silence"),
         "reading_habit": ("last_messages", "recent", "unread"),
         "reinforcement": ("climate",),

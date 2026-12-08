@@ -5,7 +5,8 @@ pet) can break the spiral of silence in remote Agile teams.
 
 ```{warning}
 This project is at an early stage. The GASP model runs with the affective proxy GASP and
-in its control condition; personalities, typed messages and tasks are being written.
+in its control condition, with Big Five personalities; typed messages and tasks are being
+written.
 ```
 
 ## Documentation contents

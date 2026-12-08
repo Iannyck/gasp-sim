@@ -85,7 +85,14 @@ class BetaParameters(ComponentParameters):
     """
 
     mean: float = Field(default=0.5, gt=0, lt=1, description="Mean of the values.")
-    sd: float = Field(default=0.1, ge=0, description="Standard deviation of the values.")
+    sd: float = Field(
+        default=0.15,
+        ge=0,
+        description=(
+            "Standard deviation of the values (0.15: a moderate spread, most values near the "
+            "mean, extreme ones rare)."
+        ),
+    )
 
     @model_validator(mode="after")
     def _check_spread(self) -> Self:
