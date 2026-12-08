@@ -260,7 +260,7 @@ def test_error_report_lists_errors_then_warnings() -> None:
         ("time: 5", "time: must be a group of settings (name: value) (got 5)"),
         ("time: {day_hours: 7.99}", "time → day_hours: must be a whole number of minutes"),
         ("time: {tick_minutes: 7}", "time: the working day (480 min) must be a whole number"),
-        ("preset: 3", "preset: must be text (got 3)"),
+        ("preset: 3", "preset: must be the name of a preset or a list of preset names (got 3)"),
         ("team: {meeting: 1}", "team → meeting: unknown setting; did you mean 'meeting_hours'?"),
         ("team: {zzz: 1}", "team → zzz: unknown setting"),
         ("greeter: {type: hello, name: [a]}", "greeter → name: must be text (got a list)"),

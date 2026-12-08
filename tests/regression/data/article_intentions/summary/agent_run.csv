@@ -1,0 +1,9 @@
+run_id,agent,consultations,messages,speech_per_consultation,consultations_with_alert,speech_with_alert,rewards_as_author,rewards_as_bystander
+article_intentions,0,100,129,0.77,13,0.6153846153846154,8,4
+article_intentions,1,100,106,0.63,13,0.6153846153846154,8,4
+article_intentions,2,100,115,0.74,13,0.7692307692307693,9,3
+article_intentions,3,100,90,0.63,13,0.6153846153846154,8,4
+article_intentions,4,100,123,0.77,13,0.9230769230769231,11,1
+article_intentions,5,100,70,0.48,13,0.23076923076923078,3,9
+article_intentions,6,100,105,0.62,13,0.6923076923076923,9,3
+article_intentions,7,100,118,0.68,13,0.6923076923076923,9,3

@@ -35,6 +35,15 @@ expression:
   safety_weight: 2.0
   climate_weight: 2.0
   propensity_weight: 1.0
+message_types:
+  generic:
+    domain: unspecified
+    source:
+      type: always
+    lifetime:
+      type: consultation
+expression_policy:
+  type: independent
 personality:
   type: fixed
   proxy_sensitivity: 1.0

@@ -7,9 +7,10 @@ virtual pet) can break the spiral of silence in remote Agile teams. Configurable
 coding, extensible by developers.
 
 > **Status: pre-alpha.** The GASP model runs with the affective proxy GASP and in its
-> control condition (team, climate, decisions to speak, the dog, the reactions of the
-> members and their Big Five personalities), from a configuration file and the `gasp-sim`
-> command. Typed messages and tasks are being written; batches of runs come later.
+> control condition (team, climate, typed messages and what members have to say, decisions
+> to speak, the dog, the reactions of the members and their Big Five personalities), from a
+> configuration file and the `gasp-sim` command. The social risk of message types and
+> tasks are being written; batches of runs come later.
 
 ## Background
 
@@ -34,7 +35,7 @@ To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Quick start (no coding required)
 
-A run is described by a configuration file (YAML). Four commented examples are in
+A run is described by a configuration file (YAML). Six commented examples are in
 [`examples/configs`](examples/configs/):
 
 - `article.yaml`: the setting of the article's simulation, with the dog GASP (independent
@@ -43,6 +44,8 @@ A run is described by a configuration file (YAML). Four commented examples are i
   condition; with the same seed, both files give the same team and the same draws;
 - `article_big_five.yaml`: the same setting with members of different personalities
   (Big Five), which lifts a limitation noted by the article;
+- `article_intentions.yaml` and `article_two_stage.yaml`: the same setting with other
+  speech models (see below);
 - `default.yaml`: every setting of the model with its default value and what it means.
 
 ```bash
@@ -53,15 +56,33 @@ uv run gasp-sim run examples/configs/article_control.yaml          # control con
 ```
 
 `gasp-sim run` creates a new directory in `results/` with the resolved configuration, a
-manifest describing the run and every column, the tables (one row per consultation,
-message, update of the climate and evaluation of the proxy) and the summaries (per working
-day, per run and per member), in CSV. The modelling assumptions are described in
+manifest describing the run and every column, the tables (one row per message type,
+consultation, message, intention, update of the climate and evaluation of the proxy) and
+the summaries (per working day, per run, per member and per message type), in CSV. The modelling assumptions are described in
 [`docs/adr/0017-gasp-model-control-condition.md`](docs/adr/0017-gasp-model-control-condition.md)
 (team, climate, decision to speak) and
 [`docs/adr/0019-gasp-proxy-and-reactions.md`](docs/adr/0019-gasp-proxy-and-reactions.md)
 (the proxy and the reactions of the members) and
 [`docs/adr/0020-big-five-personality.md`](docs/adr/0020-big-five-personality.md)
-(personalities).
+(personalities) and
+[`docs/adr/0021-message-types-intentions-and-expression-policies.md`](docs/adr/0021-message-types-intentions-and-expression-policies.md)
+(what members have to say and what they dare to say).
+
+### Choosing a speech model
+
+Members have *intentions* (what they have to say), of several types of messages, and
+decide whether to *express* them (what they dare to say). Four speech models are presets,
+combined with a setting in a list (`preset: [article, two_stage]`):
+
+- `single_type`: one type, always present, the article's model (what `article` gives);
+- `independent_types`: six types, always present, each expressed or not;
+- `two_stage`: six types, always present; decide to speak, then say one thing;
+- `intentions` (the default): six types that appear at a rate and wait at most 2 hours.
+
+Compare runs only with the same speech model: participation does not mean the same thing
+from one model to another. To compare a team with and without a type of message, set the
+rate of that type to 0 rather than removing it: the random draws of the other types then
+stay the same.
 
 An example model for developers, with no scientific value, shows the engine on its own:
 see [`examples/toy_chatter`](examples/toy_chatter/README.md).

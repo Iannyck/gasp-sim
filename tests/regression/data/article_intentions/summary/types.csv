@@ -1,0 +1,7 @@
+run_id,message_type,domain,intentions,expressed,expired,replaced,pending_at_end,silence_share,mean_age_at_expression_hours
+article_intentions,disagreement,task,159,138,4,17,0,0.1320754716981132,0.22826086956521738
+article_intentions,help_request,task,171,139,6,24,2,0.17751479289940827,0.22302158273381295
+article_intentions,help_response,task,180,151,6,23,0,0.16111111111111112,0.19536423841059603
+article_intentions,question,task,181,145,5,28,3,0.1853932584269663,0.25517241379310346
+article_intentions,socio_emotional,socio_emotional,186,149,6,30,1,0.1945945945945946,0.22483221476510068
+article_intentions,status_update,task,171,134,4,31,2,0.20710059171597633,0.208955223880597

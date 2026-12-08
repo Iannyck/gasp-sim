@@ -1,6 +1,7 @@
 # ADR-0012: Simulation loop, phases, step context and deferred logs
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-0021 (end phases, run once by
+  `Simulation.finish()`)
 - **Date:** 2026-11-08
 - **Related:** ADR-0003 and ADR-0007 (time model, phase order, synchronous perception),
   ADR-0011 (event queue and bus); ODD §3; dev-conventions §9

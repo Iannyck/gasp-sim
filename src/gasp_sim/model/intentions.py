@@ -1,0 +1,375 @@
+"""What a member has to say: message types, intention sources and lifetimes (ODD 2.5, 7.3).
+
+The speech model separates what a member **has to say** (intentions) from what they **dare
+to say** (expression, :mod:`gasp_sim.model.policies`) (ADR-0004, ADR-0021).
+
+Message types
+-------------
+Every message has a type, which stands for its content. Types are configuration data, not
+code: a type is a code (``help_request``), a domain and the source and lifetime of its
+intentions. The six default types are a simplified adaptation inspired by Bales' Interaction
+Process Analysis (1950) [modelling assumption]: ``help_request``, ``disagreement``,
+``question``, ``help_response``, ``status_update`` and ``socio_emotional``. The type
+``generic`` is the single type of the article's speech model. The domain only groups types
+in analyses; it has no effect on the simulation.
+
+Intentions
+----------
+A member has **at most one pending intention per type**. At each consultation, in this
+order (ADR-0021):
+
+1. pending intentions whose lifetime has run out **expire**;
+2. each type, in alphabetical order of codes, may give a new intention (its *source*);
+   a new intention **replaces** a pending one of the same type, which ends as
+   ``replaced``: with a source at a rate, every arrival is something different to say;
+3. the member perceives the climate, reacts to the proxy and decides which intentions to
+   express (:mod:`gasp_sim.model.policies`);
+4. intentions not expressed have passed an occasion; those whose lifetime is over expire.
+
+Sources (extension point ``intention_source``):
+
+- ``always``: an intention is present at every consultation (the article's model); no draw;
+- ``rate``: needs appear as a Poisson process of ``per_hour`` intentions per working hour.
+  At a consultation, at least one appeared since the previous one (or since the start of
+  the run) with probability ``1 - exp(-per_hour * elapsed_hours)``; one uniform draw ``u``
+  per type and consultation, the intention appears if ``u < p``. It is dated at the
+  consultation where the member notices it. A rate of 0 switches a type off without
+  shifting the draws of the other types.
+
+Lifetimes (extension point ``intention_lifetime``):
+
+- ``consultation``: the intention ends with the consultation at which it appears;
+- ``hours``: it expires at the first consultation where its age reaches ``hours``.
+
+Sources and lifetimes never draw random numbers themselves: a source declares how many
+uniform draws it needs per consultation, and the model draws them from the stream
+``intentions`` and passes them (ADR-0021). The number of draws is therefore fixed by
+construction.
+
+Sources triggered by events (being blocked, a request read, progress) and the lifetime
+``until_resolved`` come with the work module.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Annotated, Literal, Protocol, runtime_checkable
+
+from pydantic import Field
+
+from gasp_sim.config.base import ComponentParameters, ConfigSection, ExactHours, Slot
+from gasp_sim.core.clock import TimeGrid
+from gasp_sim.model._time import ticks_of
+from gasp_sim.registry import Component, ExtensionPoint, Registry
+
+__all__ = [
+    "DOMAINS",
+    "EXPIRED",
+    "EXPRESSED",
+    "GENERIC",
+    "INTENTION_LIFETIME",
+    "INTENTION_SOURCE",
+    "PENDING",
+    "REPLACED",
+    "AlwaysParameters",
+    "AlwaysSource",
+    "ConsultationLifetime",
+    "ConsultationParameters",
+    "Domain",
+    "HoursLifetime",
+    "HoursParameters",
+    "IntentionLifetime",
+    "IntentionSource",
+    "MessageType",
+    "MessageTypeParameters",
+    "RateParameters",
+    "RateSource",
+    "check_types",
+    "register_intention_components",
+]
+
+#: Code of the single message type of the article's speech model.
+GENERIC = "generic"
+
+#: Domains of message types (closed list, ADR-0021); they only group types in analyses.
+DOMAINS = ("task", "socio_emotional", "unspecified")
+
+#: Domain of a message type.
+Domain = Literal["task", "socio_emotional", "unspecified"]
+
+#: How an intention ends (codes of the ``status`` column of the ``intentions`` table).
+EXPRESSED = "expressed"
+EXPIRED = "expired"
+REPLACED = "replaced"
+PENDING = "pending"
+
+
+@runtime_checkable
+class IntentionSource(Protocol):
+    """Where the intentions of a message type come from (``intention_source``)."""
+
+    def draws(self) -> int:
+        """Return the number of uniform draws the source needs at every consultation."""
+
+    def always_present(self) -> bool:
+        """Whether an intention is present at every consultation (without drawing)."""
+
+    def appears(self, uniforms: tuple[float, ...], *, elapsed_hours: float) -> bool:
+        """Whether a new intention appears at this consultation.
+
+        Parameters
+        ----------
+        uniforms : tuple of float
+            As many uniform draws in [0, 1) as :meth:`draws` declares.
+        elapsed_hours : float
+            Working hours since the member's previous consultation (since the start of
+            the run at the first one).
+        """
+
+
+@runtime_checkable
+class IntentionLifetime(Protocol):
+    """How long an intention not yet expressed stays pending (``intention_lifetime``)."""
+
+    def lasts_one_consultation(self) -> bool:
+        """Whether the intention always ends with the consultation at which it appears."""
+
+    def alive(self, *, age_ticks: int, decisions: int, grid: TimeGrid) -> bool:
+        """Whether the intention can still be expressed.
+
+        Parameters
+        ----------
+        age_ticks : int
+            Ticks since the consultation at which it appeared.
+        decisions : int
+            Decisions at which it was pending and not expressed.
+        grid : TimeGrid
+            Time grid of the run.
+        """
+
+
+#: Extension point of the sources of intentions.
+INTENTION_SOURCE: ExtensionPoint[IntentionSource] = ExtensionPoint(
+    "intention_source",
+    IntentionSource,
+    summary="Where the intentions of a message type come from.",
+)
+
+#: Extension point of the lifetimes of intentions.
+INTENTION_LIFETIME: ExtensionPoint[IntentionLifetime] = ExtensionPoint(
+    "intention_lifetime",
+    IntentionLifetime,
+    summary="How long an intention not yet expressed stays pending.",
+)
+
+
+# --------------------------------------------------------------------------- sources
+
+
+class AlwaysParameters(ComponentParameters):
+    """An intention is present at every consultation (the article's speech model)."""
+
+
+class RateParameters(ComponentParameters):
+    """Intentions appear at a rate per working hour (a Poisson process)."""
+
+    per_hour: float = Field(
+        ge=0,
+        description=(
+            "Intentions per working hour. A rate of 0 switches the type off without "
+            "shifting the random draws of the other types (paired comparisons)."
+        ),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class AlwaysSource:
+    """An intention at every consultation; no draw."""
+
+    def draws(self) -> int:
+        """Return 0: the source does not draw."""
+        return 0
+
+    def always_present(self) -> bool:
+        """Return true."""
+        return True
+
+    def appears(self, uniforms: tuple[float, ...], *, elapsed_hours: float) -> bool:
+        """Return true: there is always something to say."""
+        return True
+
+
+@dataclass(frozen=True, slots=True)
+class RateSource:
+    """Intentions at ``per_hour`` per working hour; one draw per consultation."""
+
+    per_hour: float
+
+    def draws(self) -> int:
+        """Return 1."""
+        return 1
+
+    def always_present(self) -> bool:
+        """Return false."""
+        return False
+
+    def probability(self, elapsed_hours: float) -> float:
+        """Return the probability that at least one need appeared in ``elapsed_hours``."""
+        return -math.expm1(-self.per_hour * elapsed_hours)
+
+    def appears(self, uniforms: tuple[float, ...], *, elapsed_hours: float) -> bool:
+        """Return whether ``u < p``; strict, so that a probability of 0 never gives one."""
+        return uniforms[0] < self.probability(elapsed_hours)
+
+
+# --------------------------------------------------------------------------- lifetimes
+
+
+class ConsultationParameters(ComponentParameters):
+    """The intention ends with the consultation at which it appears."""
+
+
+class HoursParameters(ComponentParameters):
+    """The intention expires at the first consultation where its age reaches ``hours``."""
+
+    hours: Annotated[ExactHours, Field(gt=0)] = Field(
+        description=(
+            "Lifetime in working hours, a whole number of ticks. Shorter than the time "
+            "between two consultations, it is the same as 'consultation'."
+        )
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class ConsultationLifetime:
+    """One consultation."""
+
+    def lasts_one_consultation(self) -> bool:
+        """Return true."""
+        return True
+
+    def alive(self, *, age_ticks: int, decisions: int, grid: TimeGrid) -> bool:
+        """Return whether no decision has been taken yet."""
+        return decisions == 0
+
+
+@dataclass(frozen=True, slots=True)
+class HoursLifetime:
+    """A number of working hours."""
+
+    hours: float
+
+    def lasts_one_consultation(self) -> bool:
+        """Return false."""
+        return False
+
+    def alive(self, *, age_ticks: int, decisions: int, grid: TimeGrid) -> bool:
+        """Return whether the age is below the lifetime."""
+        return age_ticks < ticks_of(self.hours, grid)
+
+
+# --------------------------------------------------------------------------- types
+
+
+class MessageTypeParameters(ConfigSection):
+    """A message type: its domain, and the source and lifetime of its intentions."""
+
+    domain: Domain = Field(
+        description=(
+            "Domain of the type, for analyses only: 'task', 'socio_emotional', or "
+            "'unspecified' (the article's 'generic' type)."
+        )
+    )
+    source: Annotated[ComponentParameters, Slot(INTENTION_SOURCE, default="always")] = Field(
+        description="Where the intentions of this type come from."
+    )
+    lifetime: Annotated[ComponentParameters, Slot(INTENTION_LIFETIME, default="consultation")] = (
+        Field(description="How long an intention of this type stays pending.")
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class MessageType:
+    """A message type of a run, with its components built.
+
+    Attributes
+    ----------
+    code : str
+        Code of the type, in lowercase (``help_request``).
+    domain : str
+        Domain of the type, for analyses.
+    source : IntentionSource
+        Source of its intentions.
+    lifetime : IntentionLifetime
+        Lifetime of its intentions.
+    source_name, lifetime_name : str
+        Names of the source and of the lifetime in the configuration, for the outputs.
+    """
+
+    code: str
+    domain: str
+    source: IntentionSource
+    lifetime: IntentionLifetime
+    source_name: str
+    lifetime_name: str
+
+    @classmethod
+    def generic(cls) -> MessageType:
+        """Return the single type of the article's speech model."""
+        return cls(
+            GENERIC, "unspecified", AlwaysSource(), ConsultationLifetime(), "always", "consultation"
+        )
+
+
+def check_types(types: Sequence[MessageType]) -> tuple[MessageType, ...]:
+    """Return ``types`` in alphabetical order of codes, after checking them.
+
+    Raises
+    ------
+    ValueError
+        If there is no type, a code appears twice, or a source always present has a
+        lifetime longer than one consultation.
+    """
+    if not types:
+        raise ValueError("At least one message type is needed.")
+    ordered = tuple(sorted(types, key=lambda item: item.code))
+    codes = [item.code for item in ordered]
+    if len(set(codes)) != len(codes):
+        raise ValueError(f"Message type codes must be unique, got {codes}.")
+    for item in ordered:
+        if item.source.always_present() and not item.lifetime.lasts_one_consultation():
+            raise ValueError(
+                f"Message type {item.code!r}: a source always present needs the lifetime "
+                "'consultation'."
+            )
+    return ordered
+
+
+def _always(parameters: AlwaysParameters) -> AlwaysSource:
+    return AlwaysSource()
+
+
+def _rate(parameters: RateParameters) -> RateSource:
+    return RateSource(parameters.per_hour)
+
+
+def _consultation(parameters: ConsultationParameters) -> ConsultationLifetime:
+    return ConsultationLifetime()
+
+
+def _hours(parameters: HoursParameters) -> HoursLifetime:
+    return HoursLifetime(parameters.hours)
+
+
+def register_intention_components(registry: Registry) -> None:
+    """Add the extension points of intentions and their built-in components to ``registry``."""
+    registry.add_extension_point(INTENTION_SOURCE)
+    registry.register(INTENTION_SOURCE, Component("always", AlwaysParameters, _always))
+    registry.register(INTENTION_SOURCE, Component("rate", RateParameters, _rate))
+    registry.add_extension_point(INTENTION_LIFETIME)
+    registry.register(
+        INTENTION_LIFETIME, Component("consultation", ConsultationParameters, _consultation)
+    )
+    registry.register(INTENTION_LIFETIME, Component("hours", HoursParameters, _hours))

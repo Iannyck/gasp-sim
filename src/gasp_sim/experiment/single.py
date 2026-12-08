@@ -1,7 +1,8 @@
 """One run of a model, recorded in its own directory (ADR-0016).
 
 :func:`run_single` builds the simulation described by a loaded configuration, runs it for
-the length given in the configuration (``days`` or ``hours``) and records it with a
+the length given in the configuration (``days`` or ``hours``), finishes it (its end phases
+report what is still in progress) and records it with a
 :class:`~gasp_sim.recording.recorder.RunRecorder`. The command line (``gasp-sim run``)
 uses it; batches of runs (step 7) and the user interface will use it too.
 """
@@ -102,6 +103,7 @@ def run_single(
     try:
         with recorder:
             simulation.run(loaded.config.run_ticks())
+            simulation.finish()
     except Exception as error:
         if recorder.status != "failed":
             raise

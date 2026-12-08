@@ -1,0 +1,2 @@
+run_id,message_type,domain,intentions,expressed,expired,replaced,pending_at_end,silence_share,mean_age_at_expression_hours
+article_control,generic,unspecified,800,366,434,0,0,0.5425,0.0

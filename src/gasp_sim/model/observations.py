@@ -11,7 +11,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-__all__ = ["AgentDescribed", "ClimateUpdated", "Consulted", "MessagePosted", "ProxyEvaluated"]
+__all__ = [
+    "AgentDescribed",
+    "ClimateUpdated",
+    "Consulted",
+    "IntentionEnded",
+    "MessagePosted",
+    "MessageTypeDescribed",
+    "ProxyEvaluated",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,9 +148,32 @@ class Consulted:
         }
     )
     probability: float = field(
-        metadata={"description": "Probability of speaking at this consultation.", "unit": "1"}
+        metadata={
+            "description": (
+                "Probability of expressing an intention at this consultation (the same for "
+                "every type)."
+            ),
+            "unit": "1",
+        }
     )
-    spoke: bool = field(metadata={"description": "Whether the member spoke."})
+    spoke: bool = field(metadata={"description": "Whether the member wrote at least one message."})
+    pending_intentions: int = field(
+        metadata={
+            "description": "Intentions pending when the member decided.",
+            "unit": "intention",
+        }
+    )
+    messages_sent: int = field(
+        metadata={"description": "Messages written at this consultation.", "unit": "message"}
+    )
+    gate_passed: bool | None = field(
+        metadata={
+            "description": (
+                "Whether the member decided to speak, with the policy 'gate_then_choose' (true "
+                "with no pending intention: nothing to say); empty with the other policies."
+            )
+        }
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,7 +184,88 @@ class MessagePosted:
     message: int = field(metadata={"description": "Number of the message, from 0."})
     sender: int = field(metadata={"description": "Member who wrote it, from 0."})
     message_type: str = field(
-        metadata={"description": "Type of message; 'generic' while there is a single type."}
+        metadata={"description": "Type of message ('generic' in the article's speech model)."}
+    )
+    intention: int = field(
+        metadata={"description": "Number of the intention expressed by the message, from 0."}
+    )
+    intention_age_hours: float = field(
+        metadata={
+            "description": (
+                "Age of the intention when it was expressed: working hours since the "
+                "consultation at which it appeared."
+            ),
+            "unit": "hour",
+        }
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class MessageTypeDescribed:
+    """A message type of the run, described at the first tick."""
+
+    tick: int
+    message_type: str = field(metadata={"description": "Code of the type."})
+    domain: str = field(
+        metadata={
+            "description": (
+                "Domain of the type, for analyses: 'task', 'socio_emotional' or 'unspecified'."
+            )
+        }
+    )
+    source: str = field(
+        metadata={"description": "Source of its intentions, by name ('always', 'rate'...)."}
+    )
+    lifetime: str = field(
+        metadata={
+            "description": "Lifetime of its intentions, by name ('consultation', 'hours'...)."
+        }
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class IntentionEnded:
+    """An intention ended (expressed, expired or replaced), or was pending at the end.
+
+    The tick is the consultation at which it ended; for an intention still pending, the end
+    of the run (the first tick that was not executed).
+    """
+
+    tick: int
+    intention: int = field(metadata={"description": "Number of the intention, from 0."})
+    agent: int = field(metadata={"description": "Member who had it, from 0."})
+    message_type: str = field(metadata={"description": "Type of message it would give."})
+    domain: str = field(metadata={"description": "Domain of the type."})
+    created_tick: int = field(
+        metadata={
+            "description": "Tick of the consultation at which it appeared.",
+            "unit": "tick",
+        }
+    )
+    status: str = field(
+        metadata={
+            "description": (
+                "'expressed', 'expired' (lifetime over), 'replaced' (by a newer intention of "
+                "the same type) or 'pending' (still pending at the end of the run)."
+            )
+        }
+    )
+    age_hours: float = field(
+        metadata={
+            "description": "Working hours from its appearance to its end.",
+            "unit": "hour",
+        }
+    )
+    missed_occasions: int = field(
+        metadata={
+            "description": (
+                "Decisions at which it was pending and not expressed (occasions let pass)."
+            ),
+            "unit": "decision",
+        }
+    )
+    message: int | None = field(
+        metadata={"description": "Number of the message that expressed it; empty otherwise."}
     )
 
 

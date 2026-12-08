@@ -46,12 +46,31 @@ climate_rule:
                                  # slow collective state.
 
 expression:
-  type: logistic                 # probability of speaking at a consultation
-  intercept: -0.5                # average member, neutral climate: speaks about 38 % of
-                                 # the time (speaking in public has a cost)
+  type: logistic                 # probability of expressing an intention at a consultation
+  intercept: -0.5                # average member, neutral climate: says what they have to
+                                 # say about 38 % of the time (speaking in public has a
+                                 # cost); with several intentions, and intentions that wait,
+                                 # a member speaks at more consultations than that
   safety_weight: 2.0             # least safe vs safest member
   climate_weight: 2.0            # silent vs fully active perceived climate
   propensity_weight: 1.0         # least vs most inclined to speak (from extraversion)
+
+# What members have to say: each type gives intentions at 0.5 per working hour, which wait
+# at most 2 hours to be expressed. With six types and consultations every 30 minutes, at
+# most about 78 % of the members find something new to say at a consultation (intentions
+# that wait come on top). To compare with and without a type, set its rate to 0 rather
+# than removing it: the random draws of the other types then stay the same. Other speech
+# models are presets: "preset: single_type" (the article's), independent_types, two_stage.
+message_types:
+  help_request:    {domain: task, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
+  disagreement:    {domain: task, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
+  question:        {domain: task, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
+  help_response:   {domain: task, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
+  status_update:   {domain: task, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
+  socio_emotional: {domain: socio_emotional, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
+
+expression_policy: independent   # each pending intention is expressed or not, independently;
+                                 # or: gate_then_choose (decide to speak, then say one thing)
 
 personality:
   type: big_five                 # a Big Five profile drawn for each member; or: listed
