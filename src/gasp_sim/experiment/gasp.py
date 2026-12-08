@@ -45,7 +45,7 @@ from gasp_sim.model.observations import (
     ProxyEvaluated,
 )
 from gasp_sim.model.perception import CLIMATE_PERCEPTION
-from gasp_sim.model.personality import PERSONALITY_MAPPER
+from gasp_sim.model.personality import PERSONALITY_MAPPER, ListedPersonality
 from gasp_sim.model.proxy import AFFECTIVE_PROXY, CELEBRATING, WAITING
 from gasp_sim.model.reactions import AUTHOR, BYSTANDER, COURAGE, REINFORCEMENT
 from gasp_sim.model.reading import READING_HABIT
@@ -62,6 +62,7 @@ __all__ = [
     "ParticipationSummary",
     "build_model",
     "check_config",
+    "check_personality",
     "check_reactions",
     "check_windows",
 ]
@@ -100,10 +101,30 @@ def check_config(loaded: LoadedConfig[GaspConfig]) -> list[ConfigIssue]:
     """Check settings that are valid one by one but not together.
 
     Returns the warnings of :func:`check_windows`; raises the errors of
-    :func:`check_reactions`.
+    :func:`check_personality` and :func:`check_reactions`.
     """
+    check_personality(loaded)
     check_reactions(loaded)
     return check_windows(loaded)
+
+
+def check_personality(loaded: LoadedConfig[GaspConfig]) -> None:
+    """Refuse a list of profiles that does not give one profile per member.
+
+    Raises
+    ------
+    ConfigError
+        If the personality ``listed`` has more or fewer profiles than the team has members.
+    """
+    config = loaded.config
+    mapper = loaded.registry.create(PERSONALITY_MAPPER, config.personality)
+    if isinstance(mapper, ListedPersonality) and len(mapper.profiles) != config.team_size:
+        issue = ConfigIssue(
+            ("personality", "profiles"),
+            f"{len(mapper.profiles)} profiles for a team of {config.team_size} members: give "
+            "one profile per member, in the order of the members",
+        )
+        raise ConfigError(loaded.origin, [issue], loaded.warnings)
 
 
 def check_reactions(loaded: LoadedConfig[GaspConfig]) -> None:
@@ -291,6 +312,24 @@ class ParticipationRow:
             "unit": "1",
         }
     )
+    mean_extraversion: float | None = field(
+        metadata={
+            "description": (
+                "Mean extraversion of the members (composition of the team); empty without "
+                "personality profile."
+            ),
+            "unit": "1",
+        }
+    )
+    mean_agreeableness: float | None = field(
+        metadata={
+            "description": (
+                "Mean agreeableness of the members (composition of the team); empty without "
+                "personality profile."
+            ),
+            "unit": "1",
+        }
+    )
 
 
 class ParticipationSummary:
@@ -301,6 +340,8 @@ class ParticipationSummary:
         self._climate: float | None = None
         self._proxy = False
         self._episode: int | None = None
+        self._extraversion: list[float] = []
+        self._agreeableness: list[float] = []
         self._reset()
 
     def _reset(self) -> None:
@@ -320,6 +361,10 @@ class ParticipationSummary:
         """Take one observation into account."""
         if isinstance(observation, AgentDescribed):
             self._team_size += 1
+            if observation.extraversion is not None:
+                self._extraversion.append(observation.extraversion)
+            if observation.agreeableness is not None:
+                self._agreeableness.append(observation.agreeableness)
         elif isinstance(observation, Consulted):
             self._consultations += 1
             self._spoke += observation.spoke
@@ -365,6 +410,8 @@ class ParticipationSummary:
             episodes=self._episodes if self._proxy else None,
             waiting_share=_share(self._states, WAITING),
             celebrating_share=_share(self._states, CELEBRATING),
+            mean_extraversion=_mean(self._extraversion),
+            mean_agreeableness=_mean(self._agreeableness),
         )
         self._reset()
 

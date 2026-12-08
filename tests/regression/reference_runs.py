@@ -1,7 +1,8 @@
 """Reference runs of the GASP model: record them, compare them, update them (ADR-0019).
 
 The reference files in ``tests/regression/data`` are the outputs of the example files
-``examples/configs/article.yaml`` (GASP) and ``article_control.yaml`` (no proxy), seed 42.
+``examples/configs/article.yaml`` (GASP), ``article_control.yaml`` (no proxy) and
+``article_big_five.yaml`` (GASP, members with a Big Five profile), seed 42.
 A test runs them again and compares every file: whole numbers, booleans and text must be
 identical; decimal numbers may differ by a relative 1e-12, since mathematical functions
 (exponential, logarithm) can differ in their last digit from one platform to another.
@@ -32,6 +33,7 @@ CONFIGS = ROOT / "examples" / "configs"
 #: Reference runs: name of the run, and its configuration file.
 CASES = {
     "article": CONFIGS / "article.yaml",
+    "article_big_five": CONFIGS / "article_big_five.yaml",
     "article_control": CONFIGS / "article_control.yaml",
 }
 

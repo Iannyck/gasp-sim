@@ -2,7 +2,8 @@
 
 Every modelling assumption is a replaceable component, chosen by name in a configuration
 file with its own parameters (dev-conventions §9.1). A setting appears only once it has an
-effect in the model: the Big Five, types of messages and tasks come in later steps.
+effect in the model: neuroticism and conscientiousness, types of messages and tasks come in
+later steps.
 
 The defaults are those of the model of this project; the ``article`` preset reconstructs
 the setting of the simulation of the article, with the proxy (independent re-implementation
@@ -102,8 +103,8 @@ class GaspConfig(RunSettings):
     expression: Annotated[ComponentParameters, Slot(EXPRESSION_PROBABILITY, default="logistic")] = (
         Field(description="Probability that a member speaks at a consultation.")
     )
-    personality: Annotated[ComponentParameters, Slot(PERSONALITY_MAPPER, default="fixed")] = Field(
-        description="Parameters of each member that come from their personality."
+    personality: Annotated[ComponentParameters, Slot(PERSONALITY_MAPPER, default="big_five")] = (
+        Field(description="Personality of the members and the parameters that come from it.")
     )
     proxy: Annotated[ComponentParameters, Slot(AFFECTIVE_PROXY, default="gasp")] = Field(
         description="The affective proxy of the team ('none': control condition)."
@@ -129,8 +130,14 @@ _ARTICLE_VALUES: dict[str, Any] = {
         "intercept": -0.5,
         "safety_weight": 2.0,
         "climate_weight": 2.0,
+        "propensity_weight": 1.0,
     },
-    "personality": {"type": "fixed", "proxy_sensitivity": 1.0, "reward_sensitivity": 1.0},
+    "personality": {
+        "type": "fixed",
+        "proxy_sensitivity": 1.0,
+        "reward_sensitivity": 1.0,
+        "speak_propensity": 0.5,
+    },
     "proxy": {
         "type": "gasp",
         "trigger": {
@@ -151,8 +158,9 @@ _ARTICLE_VALUES: dict[str, Any] = {
 
 #: Reconstruction of the setting of the article's simulation: 8 members, 100 consultation
 #: cycles of 30 minutes (50 working hours), safety drawn uniformly in [0, 1], a neutral
-#: initial climate perceived by everyone, and the dog GASP, sad when the participation of
-#: the last cycle falls below a threshold.
+#: initial climate perceived by everyone, members without personality profile (all alike, as
+#: in the article), and the dog GASP, sad when the participation of the last cycle falls
+#: below a threshold.
 ARTICLE = Preset(
     "article",
     _ARTICLE_VALUES,

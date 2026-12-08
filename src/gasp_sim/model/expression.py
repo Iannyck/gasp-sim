@@ -7,13 +7,17 @@ speaks if a uniform draw ``r`` satisfies ``r ≤ P`` (equation 1 of the article)
 Two components [modelling assumptions]:
 
 - ``logistic`` (default):
-  ``logit P = intercept + safety_weight (safety - 0.5) + climate_weight (climate - 0.5)``.
+  ``logit P = intercept + safety_weight (safety - 0.5) + climate_weight (climate - 0.5)
+  + propensity_weight (propensity - 0.5)``.
   Centring on 0.5 makes the weights readable: with ``intercept`` 0, a member of average
-  safety in a neutral climate speaks one time in two; ``exp(safety_weight)`` is the odds
-  ratio between the safest member and the least safe one. Further terms (propensity,
-  fear of isolation * social risk, courage) will be added on the same scale.
-- ``linear``: ``P = intercept + safety_weight * safety + climate_weight * climate``, clipped
-  to [0, 1]; easier to read, but flat beyond the bounds. For sensitivity analyses.
+  safety and propensity in a neutral climate speaks one time in two; ``exp(safety_weight)``
+  is the odds ratio between the safest member and the least safe one, and
+  ``exp(propensity_weight)`` between the most and the least inclined to speak (from
+  extraversion, step 6.3). A further term (fear of isolation * social risk) will be added
+  on the same scale; courage acts on the climate or on the log-odds (ADR-0019).
+- ``linear``: ``P = intercept + safety_weight * safety + climate_weight * climate
+  + propensity_weight * propensity``, clipped to [0, 1]; easier to read, but flat beyond
+  the bounds. For sensitivity analyses.
 
 The climate is the one perceived by the member (see :mod:`gasp_sim.model.perception`).
 """
@@ -53,11 +57,14 @@ class SpeakerView:
     psychological_safety : float
         Psychological safety of the member, in [0, 1].
     perceived_climate : float
-        Climate perceived by the member at this consultation, in [0, 1].
+        Climate with which the member decides at this consultation, in [0, 1].
+    speak_propensity : float
+        Propensity of the member to speak up, in [0, 1]; 0.5 is neutral.
     """
 
     psychological_safety: float
     perceived_climate: float
+    speak_propensity: float = 0.5
 
 
 @runtime_checkable
@@ -96,26 +103,39 @@ class LogisticParameters(ComponentParameters):
         ge=0,
         description="Increase of the log-odds from a silent to a fully active climate.",
     )
+    propensity_weight: float = Field(
+        default=1.0,
+        ge=0,
+        description=(
+            "Increase of the log-odds from the member least inclined to speak to the most "
+            "inclined one (propensity from extraversion)."
+        ),
+    )
 
 
 class LinearParameters(ComponentParameters):
-    """Linear, clipped to [0, 1]: intercept + weights * safety and climate.
+    """Linear, clipped to [0, 1]: intercept + weights * safety, climate and propensity.
 
-    For sensitivity analyses; its parameters have no default and must be given.
+    For sensitivity analyses; its parameters have no default and must be given, except
+    ``propensity_weight`` (0 by default), added in step 6.3 without breaking earlier files.
     """
 
     intercept: float = Field(description="Probability for safety 0 and climate 0.")
     safety_weight: float = Field(ge=0, description="Added per unit of safety.")
     climate_weight: float = Field(ge=0, description="Added per unit of climate.")
+    propensity_weight: float = Field(
+        default=0.0, ge=0, description="Added per unit of propensity to speak."
+    )
 
 
 @dataclass(frozen=True, slots=True)
 class LogisticProbability:
-    """Logistic probability, centred on safety 0.5 and climate 0.5."""
+    """Logistic probability, centred on safety, climate and propensity 0.5."""
 
     intercept: float
     safety_weight: float
     climate_weight: float
+    propensity_weight: float = 1.0
 
     def probability(self, speaker: SpeakerView) -> float:
         """Return the probability."""
@@ -123,6 +143,7 @@ class LogisticProbability:
             self.intercept
             + self.safety_weight * (speaker.psychological_safety - 0.5)
             + self.climate_weight * (speaker.perceived_climate - 0.5)
+            + self.propensity_weight * (speaker.speak_propensity - 0.5)
         )
         return 1 / (1 + math.exp(-log_odds))
 
@@ -134,6 +155,7 @@ class LinearProbability:
     intercept: float
     safety_weight: float
     climate_weight: float
+    propensity_weight: float = 0.0
 
     def probability(self, speaker: SpeakerView) -> float:
         """Return the probability."""
@@ -141,19 +163,26 @@ class LinearProbability:
             self.intercept
             + self.safety_weight * speaker.psychological_safety
             + self.climate_weight * speaker.perceived_climate
+            + self.propensity_weight * speaker.speak_propensity
         )
         return min(1.0, max(0.0, value))
 
 
 def _logistic(parameters: LogisticParameters) -> LogisticProbability:
     return LogisticProbability(
-        parameters.intercept, parameters.safety_weight, parameters.climate_weight
+        parameters.intercept,
+        parameters.safety_weight,
+        parameters.climate_weight,
+        parameters.propensity_weight,
     )
 
 
 def _linear(parameters: LinearParameters) -> LinearProbability:
     return LinearProbability(
-        parameters.intercept, parameters.safety_weight, parameters.climate_weight
+        parameters.intercept,
+        parameters.safety_weight,
+        parameters.climate_weight,
+        parameters.propensity_weight,
     )
 
 

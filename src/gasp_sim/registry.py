@@ -39,7 +39,12 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Literal, cast
 
-from gasp_sim.config.base import RESERVED_COMPONENT_KEY, ComponentParameters, slot_of
+from gasp_sim.config.base import (
+    RESERVED_COMPONENT_KEY,
+    ComponentParameters,
+    ConfigSection,
+    slot_of,
+)
 
 __all__ = [
     "Component",
@@ -162,9 +167,11 @@ class Component[T: ComponentParameters]:
         Builds the component from its validated parameters: ``factory(parameters)``. When
         the parameters contain other components (slots, ADR-0018), the registry builds them
         first and calls ``factory(parameters, components)``, where ``components`` maps the
-        name of each such parameter to the component built for it. When the factory is a
-        class, the registry checks at registration that it satisfies the protocol of the
-        extension point; otherwise the check happens when the component is created.
+        name of each such parameter to the component built for it; a slot inside a section
+        of the parameters is named by its path, such as ``"traits.extraversion"``. When the
+        factory is a class, the registry checks at registration that it satisfies the
+        protocol of the extension point; otherwise the check happens when the component is
+        created.
     summary : str, optional
         One-line description, shown to users. Defaults to the first line of the docstring
         of ``parameters``.
@@ -484,12 +491,9 @@ class Registry:
                 f"The parameters of {point.name} {name!r} must be "
                 f"{component.parameters.__qualname__}, got {type(selection).__qualname__}."
             )
-        # Components inside the parameters are built first (ADR-0018).
-        inner = {
-            name: self.create(slot.point, getattr(selection, name))
-            for name, info in component.parameters.model_fields.items()
-            if (slot := slot_of(info)) is not None
-        }
+        # Components inside the parameters are built first (ADR-0018), also inside their
+        # sections (ADR-0020).
+        inner = self._create_inner(component.parameters, selection, "")
         factory = cast("Callable[..., object]", component.factory)
         instance = factory(selection, inner) if inner else factory(selection)
         if not isinstance(instance, point.protocol):
@@ -498,6 +502,26 @@ class Registry:
                 f"which does not implement {point.protocol.__qualname__}."
             )
         return cast("P", instance)
+
+    def _create_inner(
+        self, declared: type[ConfigSection], values: ConfigSection, prefix: str
+    ) -> dict[str, Any]:
+        """Build the components inside ``values``, named by their path from the parameters.
+
+        ``declared`` is the class as declared (before binding), which keeps the slot marks.
+        """
+        inner: dict[str, Any] = {}
+        for name, info in declared.model_fields.items():
+            slot = slot_of(info)
+            if slot is not None:
+                inner[prefix + name] = self.create(slot.point, getattr(values, name))
+                continue
+            annotation = info.annotation
+            if isinstance(annotation, type) and issubclass(annotation, ConfigSection):
+                inner.update(
+                    self._create_inner(annotation, getattr(values, name), f"{prefix}{name}.")
+                )
+        return inner
 
     # ----------------------------------------------------------------- plugins
 

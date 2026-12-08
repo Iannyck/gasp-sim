@@ -34,10 +34,12 @@ expression:
   intercept: -0.5
   safety_weight: 2.0
   climate_weight: 2.0
+  propensity_weight: 1.0
 personality:
   type: fixed
   proxy_sensitivity: 1.0
   reward_sensitivity: 1.0
+  speak_propensity: 0.5
 proxy:
   type: none
 reactions:

@@ -1,6 +1,7 @@
 # ADR-0018: Short forms of components and components inside components
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-0020 (components inside the sections of the
+  parameters of a component)
 - **Date:** 2026-12-01
 - **Amends:** ADR-0014 (configuration files and registry)
 - **Related:** ADR-0005 (single replaceable proxy), ADR-0017 (GASP model), dev-conventions

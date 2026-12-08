@@ -329,3 +329,44 @@ def test_short_forms_inside_a_section_keep_the_parameters_of_the_preset() -> Non
     text = "preset: guarded\n" + MINIMAL + "house: {alarm: {trigger: strict}}\n"
     loaded = parse_config(text, WithHouse, registry)
     assert loaded.resolved()["house"]["alarm"]["trigger"] == {"type": "strict", "level": 4}
+
+
+# --------------------------------------------------------------------------- sections
+
+
+class Triggers(ConfigSection):
+    """Two triggers, in a section of the parameters of a component."""
+
+    day: Annotated[ComponentParameters, Slot(TRIGGER, default="quiet")]
+    night: Annotated[ComponentParameters, Slot(TRIGGER, default="quiet")]
+
+
+class PairParameters(ComponentParameters):
+    """A dog with a trigger for the day and one for the night."""
+
+    triggers: Triggers = Field(default_factory=lambda: None)  # replaced when bound
+
+
+@dataclass(frozen=True)
+class PairDog:
+    day: Trigger
+    night: Trigger
+
+    def ring(self, quiet_hours: float) -> str:
+        return "woof" if self.day.fires(quiet_hours) or self.night.fires(quiet_hours) else ""
+
+
+def test_components_inside_a_section_of_a_component_are_built_by_their_path() -> None:
+    registry = make_registry()
+    received: dict[str, Any] = {}
+
+    def make_pair(parameters: PairParameters, components: Mapping[str, Any]) -> PairDog:
+        received.update(components)
+        return PairDog(components["triggers.day"], components["triggers.night"])
+
+    registry.register(ALARM, Component("pair", PairParameters, make_pair))
+    text = "seed: 1\ndays: 1\nalarm:\n  type: pair\n  triggers: {night: {type: strict, level: 2}}\n"
+    loaded = parse_config(text, Settings, registry)
+    dog = registry.create(ALARM, loaded.config.alarm)
+    assert set(received) == {"triggers.day", "triggers.night"}
+    assert dog == PairDog(Quiet(1.0), Strict(2))

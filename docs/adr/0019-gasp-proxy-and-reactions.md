@@ -1,6 +1,6 @@
 # ADR-0019: The GASP proxy, its triggers and the reactions of the members
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-0020 (default courage weight 0.4, with the Big Five)
 - **Date:** 2026-12-07
 - **Amends:** ADR-0005 (reactions and duration of their effect), ADR-0016 (model checks may
   refuse a configuration), ADR-0017 (meaning of the `article` preset)

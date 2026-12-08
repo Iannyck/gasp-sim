@@ -1,0 +1,14 @@
+# GASP model: setting of the simulation of the article, with personalities.
+#
+# Same setting as article.yaml, but every member has a Big Five profile (extraversion and
+# agreeableness, drawn for each member): extraverts are more inclined to speak and more
+# sensitive to the reward of the dog, agreeable members more sensitive to its alert. The
+# article notes as a limitation that all its agents react to the proxy in the same way;
+# this file lifts that limitation (ADR-0020). Add "proxy: none" for its control condition.
+#
+#   uv run gasp-sim run examples/configs/article_big_five.yaml
+
+preset: article
+seed: 42
+
+personality: big_five

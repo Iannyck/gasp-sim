@@ -9,6 +9,22 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Big Five personality (ADR-0020): `personality: big_five` (default) draws extraversion
+  and agreeableness for each member (beta distribution of mean 0.5 and standard deviation
+  0.15 by default, or any distribution), each trait from its own random sub-stream;
+  `personality: listed` gives the profile of each member. Each parameter is a linear
+  function of its trait (`low`, `high`): `proxy_sensitivity` from agreeableness,
+  `reward_sensitivity` and `speak_propensity` from extraversion.
+- Propensity to speak in the probability of speaking: `propensity_weight` (1 for
+  `logistic`, 0 for `linear`); `fixed` has a neutral `speak_propensity` of 0.5.
+- Outputs: `extraversion`, `agreeableness` and `speak_propensity` in the table `agents`;
+  `mean_extraversion` and `mean_agreeableness` in the summaries `windows` and `run`.
+- Example file `examples/configs/article_big_five.yaml` and its reference run.
+- A configuration whose `listed` personality does not give one profile per member is
+  refused by `gasp-sim validate`.
+- `Registry.create` also builds the components declared in a section of the parameters of
+  a component, and passes them to the factory under their path (`"traits.extraversion"`).
+
 - The affective proxy (ADR-0019): `proxy: gasp` (default) or `proxy: none` (control
   condition). GASP naps, waits (sad) when its trigger fires and celebrates (happy) when
   communication resumes; triggers `silence` (default, 0.5 hour without any message) and
@@ -124,12 +140,15 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Continuous integration on GitHub Actions (lint, types, layer rules, tests on Python
   3.12 to 3.15, documentation build).
 - Sphinx documentation with MyST and numpydoc, including the Architecture Decision
-  Records 0001 to 0019.
+  Records 0001 to 0020.
 - README: current status, how to run the example model, and BibTeX entries for the
   software and the paper.
 
 ### Changed
 
+- The default personality is `big_five`, and the default courage weight is 0.4 (`log_odds`:
+  0.8): files without preset change results; files with the `article` preset do not.
+- The default standard deviation of the `beta` distribution is 0.15 (was 0.1).
 - **The `article` preset now includes the proxy GASP** (participation trigger, threshold
   0.5). Add `proxy: none` to a file that uses it to run the control condition, which gives
   the same results as before.
