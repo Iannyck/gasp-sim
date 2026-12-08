@@ -2,17 +2,16 @@
 
 Every modelling assumption is a replaceable component, chosen by name in a configuration
 file with its own parameters (dev-conventions §9.1). A setting appears only once it has an
-effect in the model: neuroticism and conscientiousness, the social risk of message types
-and tasks come in later steps.
+effect in the model: conscientiousness and tasks come in later steps.
 
 The defaults are those of the model of this project; the ``article`` preset reconstructs
 the setting of the simulation of the article, with the proxy (independent re-implementation
 from its published description). Its control condition is the same preset with
 ``proxy: none`` (see ``examples/configs/article_control.yaml``).
 
-Speech models (ADR-0004, ADR-0021) are presets that only set ``message_types`` and
-``expression_policy``; they are combined with a setting in a list of presets, as in
-``preset: [article, two_stage]``:
+Speech models (ADR-0004, ADR-0021, ADR-0022) are presets that only set ``message_types``,
+``expression_policy`` and the ``intercept`` of the logistic expression probability; they
+are combined with a setting in a list of presets, as in ``preset: [article, two_stage]``:
 
 - ``single_type``: the single type ``generic``, always present for one consultation,
   policy ``independent`` (the article's speech model; included in ``article``);
@@ -20,6 +19,15 @@ Speech models (ADR-0004, ADR-0021) are presets that only set ``message_types`` a
 - ``two_stage``: the six types, always present, ``gate_then_choose`` (option B);
 - ``intentions``: the six types at a rate, with a lifetime in hours, ``independent``
   (option C, the default).
+
+Each speech model sets the ``intercept`` with which a member of average safety, propensity
+and fear, in a neutral climate, speaks at about 38 % of their consultations (ADR-0022):
+how often a member speaks depends on how many types they can express and how often they
+have something to say, so the same intercept would not mean the same baseline. A speech
+model sets the ``logistic`` expression probability with this intercept, its other weights
+unchanged (or at their defaults). Given *after* a preset that chooses ``linear``, it would
+bring back ``logistic``: give the speech model first, or the expression probability in the
+file.
 
 The tables, summaries and construction of a run from a loaded file live in
 :mod:`gasp_sim.experiment.gasp`, since the model does not depend on the recording layer.
@@ -59,6 +67,8 @@ __all__ = [
     "INTENTIONS",
     "PLUGIN_GROUP",
     "SINGLE_TYPE",
+    "SOCIAL_RISKS",
+    "SPEECH_INTERCEPTS",
     "SPEECH_MODELS",
     "TWO_STAGE",
     "GaspConfig",
@@ -104,6 +114,30 @@ BALES_TYPES: dict[str, str] = {
     "socio_emotional": "socio_emotional",
 }
 
+#: Social risk of the six default message types, from 0 to 1 [modelling assumptions,
+#: ADR-0022]: the order rests on the literature on psychological safety and voice (asking
+#: for help and disagreeing are the most exposed); the values are to be explored.
+SOCIAL_RISKS: dict[str, float] = {
+    "help_request": 1.0,
+    "disagreement": 1.0,
+    "question": 0.6,
+    "help_response": 0.3,
+    "status_update": 0.3,
+    "socio_emotional": 0.1,
+}
+
+#: Intercept of the logistic expression probability set by each speech model: the one with
+#: which a member of average safety, propensity and fear of isolation, in a neutral
+#: climate, speaks at about 38 % of their consultations (ADR-0017, ADR-0022). For
+#: ``intentions`` it is computed on the stationary state of the intentions of such a member
+#: (``tests/model/test_speech_baseline.py``).
+SPEECH_INTERCEPTS: dict[str, float] = {
+    "single_type": -0.5,
+    "independent_types": -2.0,
+    "two_stage": -0.5,
+    "intentions": -1.27,
+}
+
 #: Rate of every type in the ``intentions`` speech model, per working hour, and lifetime
 #: of its intentions, in working hours [modelling assumptions, ADR-0021]. With six types at
 #: 0.5 per hour and consultations every 30 minutes, at most 1 - exp(-6 * 0.5 * 0.5), about
@@ -114,20 +148,33 @@ INTENTION_LIFETIME_HOURS = 2.0
 _CODE = re.compile(r"[a-z][a-z0-9_]*")
 
 
-def _always_types(codes: dict[str, str]) -> dict[str, Any]:
+def _always_types(codes: dict[str, str], risks: dict[str, float]) -> dict[str, Any]:
     return {
-        code: {"domain": domain, "source": "always", "lifetime": "consultation"}
+        code: {
+            "domain": domain,
+            "social_risk": risks[code],
+            "source": "always",
+            "lifetime": "consultation",
+        }
         for code, domain in codes.items()
     }
 
 
-_SINGLE_TYPE_VALUES: dict[str, Any] = {
-    "message_types": _always_types({GENERIC: "unspecified"}),
-    "expression_policy": "independent",
-}
+def _speech(name: str, types: dict[str, Any], policy: str) -> dict[str, Any]:
+    """Return the values of a speech model: its types, its policy and its intercept."""
+    return {
+        "message_types": types,
+        "expression_policy": policy,
+        "expression": {"type": "logistic", "intercept": SPEECH_INTERCEPTS[name]},
+    }
+
+
+_GENERIC_TYPES = _always_types({GENERIC: "unspecified"}, {GENERIC: 0.0})
+_BALES_ALWAYS = _always_types(BALES_TYPES, SOCIAL_RISKS)
 _INTENTIONS_TYPES: dict[str, Any] = {
     code: {
         "domain": domain,
+        "social_risk": SOCIAL_RISKS[code],
         "source": {"type": "rate", "per_hour": INTENTION_RATE_PER_HOUR},
         "lifetime": {"type": "hours", "hours": INTENTION_LIFETIME_HOURS},
     }
@@ -222,16 +269,18 @@ _ARTICLE_VALUES: dict[str, Any] = {
     "climate_rule": {"type": "ema", "inertia_hours": 0.5},
     "expression": {
         "type": "logistic",
-        "intercept": -0.5,
+        "intercept": SPEECH_INTERCEPTS["single_type"],
         "safety_weight": 2.0,
         "climate_weight": 2.0,
         "propensity_weight": 1.0,
+        "fear_risk_weight": 2.0,
     },
     "personality": {
         "type": "fixed",
         "proxy_sensitivity": 1.0,
         "reward_sensitivity": 1.0,
         "speak_propensity": 0.5,
+        "fear_of_isolation": 0.5,
     },
     "proxy": {
         "type": "gasp",
@@ -249,14 +298,16 @@ _ARTICLE_VALUES: dict[str, Any] = {
         "courage": {"type": "climate", "weight": 0.2},
         "reinforcement": {"type": "climate", "weight": 0.0, "bystander_share": 0.0},
     },
-    **_SINGLE_TYPE_VALUES,
+    # The speech model of the article (``single_type``); its intercept is set above.
+    "message_types": _GENERIC_TYPES,
+    "expression_policy": "independent",
 }
 
 #: Reconstruction of the setting of the article's simulation: 8 members, 100 consultation
 #: cycles of 30 minutes (50 working hours), safety drawn uniformly in [0, 1], a neutral
 #: initial climate perceived by everyone, members without personality profile (all alike, as
-#: in the article), and the dog GASP, sad when the participation of the last cycle falls
-#: below a threshold.
+#: in the article), the single message type ``generic`` (social risk 0), and the dog GASP,
+#: sad when the participation of the last cycle falls below a threshold.
 ARTICLE = Preset(
     "article",
     _ARTICLE_VALUES,
@@ -284,41 +335,43 @@ ARTICLE_THRESHOLD = Preset(
 #: The article's speech model: one type, always present for one consultation.
 SINGLE_TYPE = Preset(
     "single_type",
-    _SINGLE_TYPE_VALUES,
+    _speech("single_type", _GENERIC_TYPES, "independent"),
     summary=(
-        "Speech model of the article: a single type 'generic', always present for one "
-        "consultation, policy 'independent'. Combine it with a setting: "
-        "preset: [<setting>, single_type]."
+        "Speech model of the article: a single type 'generic' (social risk 0), always "
+        "present for one consultation, policy 'independent', intercept -0.5. Combine it "
+        "with a setting: preset: [<setting>, single_type]."
     ),
 )
 
 #: Option A of ADR-0004: one independent decision per type.
 INDEPENDENT_TYPES = Preset(
     "independent_types",
-    {"message_types": _always_types(BALES_TYPES), "expression_policy": "independent"},
+    _speech("independent_types", _BALES_ALWAYS, "independent"),
     summary=(
         "Speech model A: the six types, always present for one consultation, each "
-        "expressed or not independently (participation rises with the number of types)."
+        "expressed or not independently, intercept -2.0 (with more chances to speak, each "
+        "one is smaller)."
     ),
 )
 
 #: Option B of ADR-0004: decide to speak, then choose a type.
 TWO_STAGE = Preset(
     "two_stage",
-    {"message_types": _always_types(BALES_TYPES), "expression_policy": "gate_then_choose"},
+    _speech("two_stage", _BALES_ALWAYS, "gate_then_choose"),
     summary=(
         "Speech model B: the six types, always present for one consultation; decide "
-        "whether to speak, then express one of them."
+        "whether to speak (without the risk), then express one of them, the less risky "
+        "ones more often; intercept -0.5."
     ),
 )
 
 #: Option C of ADR-0004, the default: intentions at a rate, then expression.
 INTENTIONS = Preset(
     "intentions",
-    {"message_types": _INTENTIONS_TYPES, "expression_policy": "independent"},
+    _speech("intentions", _INTENTIONS_TYPES, "independent"),
     summary=(
         "Speech model C (default): the six types at 0.5 intention per working hour each, "
-        "pending for at most 2 hours, each expressed or not independently."
+        "pending for at most 2 hours, each expressed or not independently; intercept -1.27."
     ),
 )
 

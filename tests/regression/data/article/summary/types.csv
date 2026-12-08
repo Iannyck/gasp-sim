@@ -1,2 +1,2 @@
-run_id,message_type,domain,intentions,expressed,expired,replaced,pending_at_end,silence_share,mean_age_at_expression_hours
-article,generic,unspecified,800,435,365,0,0,0.45625,0.0
+run_id,message_type,domain,intentions,expressed,expired,replaced,pending_at_end,silence_share,mean_age_at_expression_hours,social_risk,decisions,decisions_with_alert,expressed_with_alert,expressed_without_alert
+article,generic,unspecified,800,435,365,0,0,0.45625,0.0,0.0,800,280,157,278

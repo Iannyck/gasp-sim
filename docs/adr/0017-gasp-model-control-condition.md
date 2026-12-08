@@ -1,7 +1,9 @@
 # ADR-0017: GASP model, control condition (team, climate, decisions to speak)
 
 - **Status:** Accepted; amended by ADR-0019 (the `article` preset includes the proxy; its
-  control condition is `article` with `proxy: none`)
+  control condition is `article` with `proxy: none`) and by ADR-0022 (the benchmark of
+  38 % is per consultation and each speech model sets its intercept; the default intercept
+  is −1.27; the term fear of isolation × social risk is explicit)
 - **Date:** 2026-11-14
 - **Amends:** ADR-0014 (presets and run length), ADR-0016 (model checks)
 - **Related:** ADR-0002 and ADR-0010 (random streams), ADR-0003 and ADR-0007 (time and

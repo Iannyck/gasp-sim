@@ -120,13 +120,33 @@ def test_same_configuration_seed_and_identifier_give_identical_files(tmp_path: P
 def test_participation_summary() -> None:
     summary = ParticipationSummary()
     for agent in range(4):
-        summary.observe(AgentDescribed(0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0))
+        summary.observe(AgentDescribed(0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0, None, 0.5))
     empty = next(iter(summary.rows(Period(0, 0, 6))))
     assert empty == ParticipationRow(
-        0, 0, 0.0, None, None, None, None, None, None, None, None, None, None, None, None, None
+        0,
+        0,
+        0.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
     )
-    summary.observe(Consulted(6, 0, 0, 0, None, 0.4, None, None, None, 0.4, 0.5, True, 1, 1, None))
-    summary.observe(Consulted(6, 1, 0, 0, None, 0.6, None, None, None, 0.6, 0.5, False, 1, 0, None))
+    summary.observe(
+        Consulted(6, 0, 0, 0, None, 0.4, None, None, None, 0.4, 0.5, True, 1, 1, None, 0.5)
+    )
+    summary.observe(
+        Consulted(6, 1, 0, 0, None, 0.6, None, None, None, 0.6, 0.5, False, 1, 0, None, 0.5)
+    )
     summary.observe(MessagePosted(6, 0, 0, "generic", 0, 0.0))
     summary.observe(ClimateUpdated(6, 0.25, 0.45))
     summary.observe(ClimateUpdated(12, 0.75, 0.55))
@@ -149,6 +169,7 @@ def test_participation_summary() -> None:
         celebrating_share=None,
         mean_extraversion=None,
         mean_agreeableness=None,
+        mean_neuroticism=None,
     )
     # The climate at the end of a period without update is the last one seen.
     assert next(iter(summary.rows(Period(2, 18, 24)))).climate_at_end == 0.55
@@ -156,11 +177,12 @@ def test_participation_summary() -> None:
 
 def test_participation_summary_gives_the_composition_of_the_team() -> None:
     summary = ParticipationSummary()
-    summary.observe(AgentDescribed(0, 0, 0.5, None, 0.2, 0.9, 0.2, 0.9, 0.2))
-    summary.observe(AgentDescribed(0, 1, 0.5, None, 0.6, 0.5, 0.6, 0.5, 0.6))
+    summary.observe(AgentDescribed(0, 0, 0.5, None, 0.2, 0.9, 0.2, 0.9, 0.2, 0.3, 0.3))
+    summary.observe(AgentDescribed(0, 1, 0.5, None, 0.6, 0.5, 0.6, 0.5, 0.6, 0.5, 0.5))
     [row] = summary.rows(Period(0, 0, 6))
     assert row.mean_extraversion == pytest.approx(0.4)
     assert row.mean_agreeableness == pytest.approx(0.7)
+    assert row.mean_neuroticism == pytest.approx(0.4)
     # The composition is the same in every period.
     [row] = summary.rows(Period(1, 6, 12))
     assert row.mean_extraversion == pytest.approx(0.4)
@@ -169,16 +191,18 @@ def test_participation_summary_gives_the_composition_of_the_team() -> None:
 def test_participation_summary_with_a_proxy() -> None:
     summary = ParticipationSummary()
     for agent in range(2):
-        summary.observe(AgentDescribed(0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0))
+        summary.observe(AgentDescribed(0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0, None, 0.5))
     summary.observe(ProxyEvaluated(0, "napping", False, False, None, False))
     summary.observe(ProxyEvaluated(1, "waiting", True, False, 0, True))
-    summary.observe(Consulted(1, 0, 0, 0, None, 0.4, True, False, None, 0.6, 0.5, True, 1, 1, None))
     summary.observe(
-        Consulted(1, 1, 0, 0, None, 0.4, True, False, None, 0.6, 0.5, False, 1, 0, None)
+        Consulted(1, 0, 0, 0, None, 0.4, True, False, None, 0.6, 0.5, True, 1, 1, None, 0.5)
+    )
+    summary.observe(
+        Consulted(1, 1, 0, 0, None, 0.4, True, False, None, 0.6, 0.5, False, 1, 0, None, 0.5)
     )
     summary.observe(ProxyEvaluated(2, "celebrating", False, True, 0, True))
     summary.observe(
-        Consulted(2, 0, 0, 0, None, 0.5, False, True, "author", 0.5, 0.5, False, 1, 0, None)
+        Consulted(2, 0, 0, 0, None, 0.5, False, True, "author", 0.5, 0.5, False, 1, 0, None, 0.5)
     )
     summary.observe(ProxyEvaluated(3, "waiting", True, False, 1, True))
     [row] = summary.rows(Period(0, 0, 4))
@@ -201,10 +225,16 @@ def test_participation_summary_without_members() -> None:
 def test_agent_run_summary() -> None:
     summary = AgentRunSummary()
     for agent in range(3):
-        summary.observe(AgentDescribed(0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0))
-    summary.observe(Consulted(0, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, True, 1, 1, None))
-    summary.observe(Consulted(6, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, False, 1, 0, None))
-    summary.observe(Consulted(0, 1, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, False, 1, 0, None))
+        summary.observe(AgentDescribed(0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0, None, 0.5))
+    summary.observe(
+        Consulted(0, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, True, 1, 1, None, 0.5)
+    )
+    summary.observe(
+        Consulted(6, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, False, 1, 0, None, 0.5)
+    )
+    summary.observe(
+        Consulted(0, 1, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, False, 1, 0, None, 0.5)
+    )
     summary.observe(MessagePosted(0, 0, 0, "generic", 0, 0.0))
     summary.observe(ClimateUpdated(0, 0.3, 0.4))
     assert list(summary.rows(Period(0, 0, 12))) == [
@@ -217,19 +247,21 @@ def test_agent_run_summary() -> None:
 def test_agent_run_summary_with_a_proxy() -> None:
     summary = AgentRunSummary()
     for agent in range(2):
-        summary.observe(AgentDescribed(0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0))
-    summary.observe(Consulted(0, 0, 0, 0, None, 0.5, True, False, None, 0.7, 0.5, True, 1, 1, None))
+        summary.observe(AgentDescribed(0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0, None, 0.5))
     summary.observe(
-        Consulted(0, 1, 0, 0, None, 0.5, True, False, None, 0.7, 0.5, False, 1, 0, None)
+        Consulted(0, 0, 0, 0, None, 0.5, True, False, None, 0.7, 0.5, True, 1, 1, None, 0.5)
     )
     summary.observe(
-        Consulted(6, 0, 0, 0, None, 0.5, False, True, "author", 0.5, 0.5, False, 1, 0, None)
+        Consulted(0, 1, 0, 0, None, 0.5, True, False, None, 0.7, 0.5, False, 1, 0, None, 0.5)
     )
     summary.observe(
-        Consulted(6, 1, 0, 0, None, 0.5, False, True, "bystander", 0.5, 0.5, False, 1, 0, None)
+        Consulted(6, 0, 0, 0, None, 0.5, False, True, "author", 0.5, 0.5, False, 1, 0, None, 0.5)
     )
     summary.observe(
-        Consulted(12, 1, 0, 0, None, 0.5, False, True, None, 0.5, 0.5, False, 1, 0, None)
+        Consulted(6, 1, 0, 0, None, 0.5, False, True, "bystander", 0.5, 0.5, False, 1, 0, None, 0.5)
+    )
+    summary.observe(
+        Consulted(12, 1, 0, 0, None, 0.5, False, True, None, 0.5, 0.5, False, 1, 0, None, 0.5)
     )
     summary.observe(MessagePosted(0, 0, 0, "generic", 0, 0.0))
     assert list(summary.rows(Period(0, 0, 18))) == [
@@ -258,9 +290,13 @@ def test_every_built_in_component_can_be_run(tmp_path: Path, text: str) -> None:
 
 def test_speech_per_consultation_counts_consultations_not_messages() -> None:
     summary = AgentRunSummary()
-    summary.observe(AgentDescribed(0, 0, 0.5, None, None, None, 0.5, 1.0, 1.0))
-    summary.observe(Consulted(0, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, True, 3, 3, None))
-    summary.observe(Consulted(6, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, False, 0, 0, None))
+    summary.observe(AgentDescribed(0, 0, 0.5, None, None, None, 0.5, 1.0, 1.0, None, 0.5))
+    summary.observe(
+        Consulted(0, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, True, 3, 3, None, 0.5)
+    )
+    summary.observe(
+        Consulted(6, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, False, 0, 0, None, 0.5)
+    )
     for number in range(3):
         summary.observe(MessagePosted(0, number, 0, "a", number, 0.0))
     assert list(summary.rows(Period(0, 0, 12))) == [
@@ -270,21 +306,59 @@ def test_speech_per_consultation_counts_consultations_not_messages() -> None:
 
 def test_type_summary_counts_intentions_by_how_they_ended() -> None:
     summary = TypeRunSummary()
-    summary.observe(MessageTypeDescribed(0, "question", "task", "rate", "hours"))
-    summary.observe(MessageTypeDescribed(0, "off", "task", "rate", "hours"))
-    for number, (status, age) in enumerate(
-        [("expressed", 0.5), ("expressed", 1.5), ("expired", 2.0), ("replaced", 0.5)]
+    summary.observe(MessageTypeDescribed(0, "question", "task", "rate", "hours", 0.6))
+    summary.observe(MessageTypeDescribed(0, "off", "task", "rate", "hours", 0.0))
+    for number, (status, age, missed) in enumerate(
+        [("expressed", 0.5, 0), ("expressed", 1.5, 2), ("expired", 2.0, 4), ("replaced", 0.5, 1)]
     ):
         message = number if status == "expressed" else None
         summary.observe(
-            IntentionEnded(6, number, 0, "question", "task", 0, status, age, 0, message)
+            IntentionEnded(
+                6, number, 0, "question", "task", 0, status, age, missed, message, None, None
+            )
         )
-    summary.observe(IntentionEnded(12, 4, 1, "question", "task", 6, "pending", 0.5, 1, None))
+    summary.observe(
+        IntentionEnded(12, 4, 1, "question", "task", 6, "pending", 0.5, 1, None, None, None)
+    )
     summary.observe("ignored")
     assert list(summary.rows(Period(0, 0, 12))) == [
-        TypeRunRow("off", "task", 0, 0, 0, 0, 0, None, None),
-        TypeRunRow("question", "task", 5, 2, 1, 1, 1, 0.5, 1.0),
+        TypeRunRow("off", "task", 0, 0, 0, 0, 0, None, None, 0.0, 0, None, None, None),
+        # Decisions: the missed occasions (0 + 2 + 4 + 1 + 1) and the two expressions.
+        TypeRunRow("question", "task", 5, 2, 1, 1, 1, 0.5, 1.0, 0.6, 10, None, None, None),
     ]
+
+
+def test_type_summary_with_a_proxy_counts_decisions_and_expressions_with_alert() -> None:
+    summary = TypeRunSummary()
+    summary.observe(MessageTypeDescribed(0, "help_request", "task", "rate", "hours", 1.0))
+    summary.observe(ProxyEvaluated(0, "napping", False, False, None, False))
+    ended = [
+        # status, missed occasions, decisions with alert, expressed with alert
+        ("expressed", 1, 2, True),
+        ("expressed", 0, 0, False),
+        ("expired", 3, 1, None),
+    ]
+    for number, (status, missed, alert_decisions, with_alert) in enumerate(ended):
+        message = number if status == "expressed" else None
+        summary.observe(
+            IntentionEnded(
+                6,
+                number,
+                0,
+                "help_request",
+                "task",
+                0,
+                status,
+                0.5,
+                missed,
+                message,
+                alert_decisions,
+                with_alert,
+            )
+        )
+    [row] = summary.rows(Period(0, 0, 12))
+    assert (row.decisions, row.decisions_with_alert) == (6, 3)
+    assert (row.expressed_with_alert, row.expressed_without_alert) == (1, 1)
 
 
 def test_message_types_are_built_with_their_components(tmp_path: Path) -> None:

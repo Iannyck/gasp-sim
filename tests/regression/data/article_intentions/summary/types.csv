@@ -1,7 +1,7 @@
-run_id,message_type,domain,intentions,expressed,expired,replaced,pending_at_end,silence_share,mean_age_at_expression_hours
-article_intentions,disagreement,task,159,138,4,17,0,0.1320754716981132,0.22826086956521738
-article_intentions,help_request,task,171,139,6,24,2,0.17751479289940827,0.22302158273381295
-article_intentions,help_response,task,180,151,6,23,0,0.16111111111111112,0.19536423841059603
-article_intentions,question,task,181,145,5,28,3,0.1853932584269663,0.25517241379310346
-article_intentions,socio_emotional,socio_emotional,186,149,6,30,1,0.1945945945945946,0.22483221476510068
-article_intentions,status_update,task,171,134,4,31,2,0.20710059171597633,0.208955223880597
+run_id,message_type,domain,intentions,expressed,expired,replaced,pending_at_end,silence_share,mean_age_at_expression_hours,social_risk,decisions,decisions_with_alert,expressed_with_alert,expressed_without_alert
+article_intentions,disagreement,task,159,64,39,54,2,0.5923566878980892,0.609375,1.0,397,163,30,34
+article_intentions,help_request,task,171,58,45,63,5,0.6506024096385542,0.46551724137931033,1.0,416,179,25,33
+article_intentions,help_response,task,180,99,29,51,1,0.44692737430167595,0.3888888888888889,0.3,378,158,48,51
+article_intentions,question,task,181,78,35,64,4,0.559322033898305,0.4551282051282051,0.6,401,174,35,43
+article_intentions,socio_emotional,socio_emotional,186,112,22,49,3,0.3879781420765027,0.40625,0.1,379,155,39,73
+article_intentions,status_update,task,171,80,25,61,5,0.5180722891566265,0.425,0.3,347,153,35,45

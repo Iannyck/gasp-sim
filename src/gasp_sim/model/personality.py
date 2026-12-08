@@ -2,8 +2,8 @@
 
 The translation of a personality profile into the parameters used by the model is a
 replaceable component; its links and coefficients are modelling assumptions (ODD 7.1,
-ADR-0020). A parameter appears only at the step where it has an effect (step 6 decision
-D5). Since step 6.3 a member has three such parameters:
+ADR-0020, ADR-0022). A parameter appears only at the step where it has an effect (step 6
+decision D5). Since step 6.4 a member has four such parameters:
 
 - ``proxy_sensitivity``: how much the alert of the proxy gives a member courage, from
   agreeableness (A): the sad dog seeks an empathy-driven response [article], and
@@ -12,7 +12,11 @@ D5). Since step 6.3 a member has three such parameters:
   which a part of the literature links to the sensitivity to rewards [modelling
   assumption];
 - ``speak_propensity``: the propensity to speak up, from extraversion (E) [modelling
-  assumption]; it enters the probability of speaking (:mod:`gasp_sim.model.expression`).
+  assumption]; it enters the probability of speaking (:mod:`gasp_sim.model.expression`);
+- ``fear_of_isolation``: the fear of being isolated for what one says, from neuroticism
+  (N) [modelling assumption]; it weighs the social risk of a message in the probability
+  of expressing it (:mod:`gasp_sim.model.expression`). The spiral of silence rests on this
+  fear [theory]; its link to neuroticism is an assumption of this model (ADR-0022).
 
 Three components:
 
@@ -20,16 +24,19 @@ Three components:
 - ``big_five`` (default): each member gets a profile drawn trait by trait, then translated;
 - ``listed``: the profile of each member is given in the configuration file.
 
-Only the traits that have an effect appear: extraversion and agreeableness in step 6.3;
-neuroticism comes in step 6.4, conscientiousness in step 6.5. Each parameter is a linear
-function of its trait, ``low + (high - low) * trait``, the identity by default.
+Only the traits that have an effect appear: extraversion and agreeableness since step 6.3,
+neuroticism since step 6.4; conscientiousness comes in step 6.5. Each parameter is a linear
+function of its trait, ``low + (high - low) * trait``, the identity by default. Without
+profile (``fixed``), the fear of isolation is 0.5 unless given.
 
 Draws
 -----
 The ``personality`` stream of a member gives one seed per trait of the Big Five, always
 five, in a fixed order (openness, conscientiousness, extraversion, agreeableness,
 neuroticism); each trait is drawn from its own generator. Changing the distribution of one
-trait, or adding a trait in a later step, therefore never changes the draws of the others.
+trait, or adding a trait in a later step, therefore never changes the draws of the others:
+neuroticism, drawn since step 6.4 from the fifth seed, left extraversion and agreeableness
+as they were.
 """
 
 from __future__ import annotations
@@ -66,8 +73,8 @@ __all__ = [
 #: The traits of the Big Five, in the fixed order of their random sub-streams.
 BIG_FIVE = ("openness", "conscientiousness", "extraversion", "agreeableness", "neuroticism")
 
-#: Traits that have an effect in the model (step 6.3).
-_USED = ("extraversion", "agreeableness")
+#: Traits that have an effect in the model (step 6.4).
+_USED = ("extraversion", "agreeableness", "neuroticism")
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +89,8 @@ class Traits:
         Sensitivity to the reward of the proxy, in [0, 1].
     speak_propensity : float
         Propensity to speak up, in [0, 1]; 0.5 is neutral.
+    fear_of_isolation : float
+        Fear of being isolated for what one says, in [0, 1]; 0.5 is average.
     profile : mapping of str to float
         Scores of the traits of the Big Five that the member has, by name, in [0, 1];
         empty without profile.
@@ -90,6 +99,7 @@ class Traits:
     proxy_sensitivity: float
     reward_sensitivity: float
     speak_propensity: float = 0.5
+    fear_of_isolation: float = 0.5
     profile: Mapping[str, float] = field(default_factory=dict)
 
 
@@ -136,6 +146,15 @@ class FixedParameters(ComponentParameters):
         le=1,
         description="Propensity to speak up, from 0 to 1 (0.5: neutral).",
     )
+    fear_of_isolation: float = Field(
+        default=0.5,
+        ge=0,
+        le=1,
+        description=(
+            "Fear of being isolated for what one says, from 0 to 1 (0.5: average); it weighs "
+            "the social risk of a message."
+        ),
+    )
 
 
 class RangeParameters(ConfigSection):
@@ -172,6 +191,9 @@ class TraitLawsParameters(ConfigSection):
     agreeableness: Annotated[ComponentParameters, Slot(DISTRIBUTION, default="beta")] = Field(
         description="Distribution of agreeableness (A)."
     )
+    neuroticism: Annotated[ComponentParameters, Slot(DISTRIBUTION, default="beta")] = Field(
+        description="Distribution of neuroticism (N)."
+    )
 
 
 def _range(description: str) -> Any:
@@ -182,6 +204,7 @@ def _range(description: str) -> Any:
 _PROXY_SENSITIVITY = "Sensitivity to the alert of the proxy, from agreeableness."
 _REWARD_SENSITIVITY = "Sensitivity to the reward of the proxy, from extraversion."
 _SPEAK_PROPENSITY = "Propensity to speak up, from extraversion."
+_FEAR_OF_ISOLATION = "Fear of being isolated for what one says, from neuroticism."
 
 
 class BigFiveParameters(ComponentParameters):
@@ -194,6 +217,7 @@ class BigFiveParameters(ComponentParameters):
     proxy_sensitivity: RangeParameters = _range(_PROXY_SENSITIVITY)
     reward_sensitivity: RangeParameters = _range(_REWARD_SENSITIVITY)
     speak_propensity: RangeParameters = _range(_SPEAK_PROPENSITY)
+    fear_of_isolation: RangeParameters = _range(_FEAR_OF_ISOLATION)
 
 
 class ProfileParameters(ConfigSection):
@@ -201,6 +225,7 @@ class ProfileParameters(ConfigSection):
 
     extraversion: float = Field(ge=0, le=1, description="Extraversion (E).")
     agreeableness: float = Field(ge=0, le=1, description="Agreeableness (A).")
+    neuroticism: float = Field(ge=0, le=1, description="Neuroticism (N).")
 
 
 class ListedParameters(ComponentParameters):
@@ -213,6 +238,7 @@ class ListedParameters(ComponentParameters):
     proxy_sensitivity: RangeParameters = _range(_PROXY_SENSITIVITY)
     reward_sensitivity: RangeParameters = _range(_REWARD_SENSITIVITY)
     speak_propensity: RangeParameters = _range(_SPEAK_PROPENSITY)
+    fear_of_isolation: RangeParameters = _range(_FEAR_OF_ISOLATION)
 
 
 # --------------------------------------------------------------------------- components
@@ -237,10 +263,16 @@ class FixedPersonality:
     proxy_sensitivity: float = 1.0
     reward_sensitivity: float = 1.0
     speak_propensity: float = 0.5
+    fear_of_isolation: float = 0.5
 
     def traits(self, agent: int, rng: np.random.Generator) -> Traits:
         """Return the configured parameters."""
-        return Traits(self.proxy_sensitivity, self.reward_sensitivity, self.speak_propensity)
+        return Traits(
+            self.proxy_sensitivity,
+            self.reward_sensitivity,
+            self.speak_propensity,
+            self.fear_of_isolation,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -250,6 +282,7 @@ class _Mapping:
     proxy_sensitivity: LinearRange = LinearRange()
     reward_sensitivity: LinearRange = LinearRange()
     speak_propensity: LinearRange = LinearRange()
+    fear_of_isolation: LinearRange = LinearRange()
 
     def translate(self, profile: Mapping[str, float]) -> Traits:
         """Return the parameters of a member of ``profile``."""
@@ -257,6 +290,7 @@ class _Mapping:
             proxy_sensitivity=self.proxy_sensitivity(profile["agreeableness"]),
             reward_sensitivity=self.reward_sensitivity(profile["extraversion"]),
             speak_propensity=self.speak_propensity(profile["extraversion"]),
+            fear_of_isolation=self.fear_of_isolation(profile["neuroticism"]),
             profile=dict(profile),
         )
 
@@ -299,7 +333,10 @@ class ListedPersonality:
 
 def _fixed(parameters: FixedParameters) -> FixedPersonality:
     return FixedPersonality(
-        parameters.proxy_sensitivity, parameters.reward_sensitivity, parameters.speak_propensity
+        parameters.proxy_sensitivity,
+        parameters.reward_sensitivity,
+        parameters.speak_propensity,
+        parameters.fear_of_isolation,
     )
 
 
@@ -311,6 +348,7 @@ def _mapping(parameters: BigFiveParameters | ListedParameters) -> _Mapping:
         linear(parameters.proxy_sensitivity),
         linear(parameters.reward_sensitivity),
         linear(parameters.speak_propensity),
+        linear(parameters.fear_of_isolation),
     )
 
 
@@ -321,7 +359,11 @@ def _big_five(parameters: BigFiveParameters, components: Mapping[str, Any]) -> B
 
 def _listed(parameters: ListedParameters) -> ListedPersonality:
     profiles = tuple(
-        {"extraversion": profile.extraversion, "agreeableness": profile.agreeableness}
+        {
+            "extraversion": profile.extraversion,
+            "agreeableness": profile.agreeableness,
+            "neuroticism": profile.neuroticism,
+        }
         for profile in parameters.profiles
     )
     return ListedPersonality(profiles, _mapping(parameters))

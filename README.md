@@ -66,7 +66,9 @@ the summaries (per working day, per run, per member and per message type), in CS
 [`docs/adr/0020-big-five-personality.md`](docs/adr/0020-big-five-personality.md)
 (personalities) and
 [`docs/adr/0021-message-types-intentions-and-expression-policies.md`](docs/adr/0021-message-types-intentions-and-expression-policies.md)
-(what members have to say and what they dare to say).
+(what members have to say and what they dare to say) and
+[`docs/adr/0022-social-risk-fear-of-isolation-and-speech-baseline.md`](docs/adr/0022-social-risk-fear-of-isolation-and-speech-baseline.md)
+(the social risk of messages and the fear of isolation).
 
 ### Choosing a speech model
 
@@ -79,10 +81,21 @@ combined with a setting in a list (`preset: [article, two_stage]`):
 - `two_stage`: six types, always present; decide to speak, then say one thing;
 - `intentions` (the default): six types that appear at a rate and wait at most 2 hours.
 
+Each type has a *social risk*, from 0 to 1: asking for help and disagreeing are the most
+exposed. A riskier message is less often expressed, the more so as the member fears
+isolation (from neuroticism). Each speech model sets the baseline of speech so that an
+average member speaks at about 38 % of their consultations. It does so with the
+`logistic` probability: a preset of your own that chooses `linear` goes after the speech
+model in the list.
+
 Compare runs only with the same speech model: participation does not mean the same thing
 from one model to another. To compare a team with and without a type of message, set the
 rate of that type to 0 rather than removing it: the random draws of the other types then
-stay the same.
+stay the same. To switch the social risk off, set `fear_risk_weight: 0` in `expression`.
+
+The columns about the alert of the proxy (`speech_with_alert`, `decisions_with_alert`...)
+describe what happened: the alert comes when the climate is already low. The effect of
+the proxy is the difference with the control condition, run with the same seed.
 
 An example model for developers, with no scientific value, shows the engine on its own:
 see [`examples/toy_chatter`](examples/toy_chatter/README.md).

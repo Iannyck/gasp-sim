@@ -1,2 +1,2 @@
-run_id,consultations,messages,messages_per_agent,mean_participation,speech_per_consultation,mean_perceived_climate,climate_at_end,mean_decision_climate,consultations_with_alert,consultations_with_reward,speech_with_alert,episodes,waiting_share,celebrating_share,mean_extraversion,mean_agreeableness
-article_two_stage,800,436,54.5,0.545,0.545,0.5448338639952446,0.5083068002377719,0.6048338639952445,240,176,0.5708333333333333,22,0.2916666666666667,0.22,,
+run_id,consultations,messages,messages_per_agent,mean_participation,speech_per_consultation,mean_perceived_climate,climate_at_end,mean_decision_climate,consultations_with_alert,consultations_with_reward,speech_with_alert,episodes,waiting_share,celebrating_share,mean_extraversion,mean_agreeableness,mean_neuroticism
+article_two_stage,800,436,54.5,0.545,0.545,0.5448338639952446,0.5083068002377719,0.6048338639952445,240,176,0.5708333333333333,22,0.2916666666666667,0.22,,,

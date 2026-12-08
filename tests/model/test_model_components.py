@@ -53,7 +53,7 @@ def test_every_extension_point_has_its_built_in_components() -> None:
         "affective_proxy": ("gasp", "none"),
         "climate_perception": ("individual_memory", "shared"),
         "climate_rule": ("ema", "threshold"),
-        "courage": ("climate", "log_odds"),
+        "courage": ("climate", "fear", "log_odds"),
         "distribution": ("beta", "constant", "uniform"),
         "expression_policy": ("gate_then_choose", "independent"),
         "expression_probability": ("linear", "logistic"),

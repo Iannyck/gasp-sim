@@ -17,8 +17,10 @@ become visible from the next tick; finally the climate of the team is updated.
 Within a consultation (ADR-0019, ADR-0021): expiry of intentions, appearance of new ones,
 perception, reinforcement by the reward (once per episode), courage from the alert, then
 the decision; intentions not expressed then pass an occasion, and expire if their lifetime
-is over. When the run is finished (``Simulation.finish``), intentions still pending are
-reported.
+is over. The probability of expressing an intention depends on the social risk of its type
+and on the member's fear of isolation (ADR-0022); the probability *of speaking*, used by
+policies that first decide whether to speak, is the one of a message of risk 0. When the
+run is finished (``Simulation.finish``), intentions still pending are reported.
 
 The model is built from components; :mod:`gasp_sim.model.config` builds it from a
 configuration file.
@@ -111,6 +113,7 @@ class _Intention:
     number: int
     created: int
     decisions: int = 0
+    alert_decisions: int = 0
 
 
 @dataclass(slots=True)
@@ -122,6 +125,7 @@ class _Member:
     proxy_sensitivity: float
     reward_sensitivity: float
     speak_propensity: float
+    fear_of_isolation: float
     profile: Mapping[str, float]
     previous: int | None = None
     last_spoke: int | None = None
@@ -288,6 +292,7 @@ class GaspModel:
             proxy_sensitivity=_check_unit("proxy sensitivity", traits.proxy_sensitivity),
             reward_sensitivity=_check_unit("reward sensitivity", traits.reward_sensitivity),
             speak_propensity=_check_unit("propensity to speak", traits.speak_propensity),
+            fear_of_isolation=_check_unit("fear of isolation", traits.fear_of_isolation),
             profile={name: _check_unit(name, value) for name, value in traits.profile.items()},
         )
 
@@ -308,6 +313,8 @@ class GaspModel:
                         speak_propensity=member.speak_propensity,
                         proxy_sensitivity=member.proxy_sensitivity,
                         reward_sensitivity=member.reward_sensitivity,
+                        neuroticism=member.profile.get("neuroticism"),
+                        fear_of_isolation=member.fear_of_isolation,
                     )
                 )
             for message_type in self.message_types:
@@ -318,6 +325,7 @@ class GaspModel:
                         message_type.domain,
                         message_type.source_name,
                         message_type.lifetime_name,
+                        message_type.social_risk,
                     )
                 )
         for agent in range(self.team_size):
@@ -408,19 +416,22 @@ class GaspModel:
                     perceived_climate, alert=alert, sensitivity=member.proxy_sensitivity
                 ),
             )
-            probability = _check_unit(
-                f"probability of speaking of member {agent}",
-                self.courage.probability(
-                    self.expression.probability(
-                        SpeakerView(member.safety, decision_climate, member.speak_propensity)
-                    ),
-                    alert=alert,
-                    sensitivity=member.proxy_sensitivity,
+            decision_fear = _check_unit(
+                "decision fear of isolation",
+                self.courage.fear_of_isolation(
+                    member.fear_of_isolation, alert=alert, sensitivity=member.proxy_sensitivity
                 ),
             )
             types = self.message_types
+            probabilities = self._probabilities(
+                agent, member, decision_climate, decision_fear, alert=alert
+            )
+            # The probability of speaking, whatever the type: the one of a message of risk 0.
+            probability = probabilities[0.0]
             candidates = [
-                Candidate(message_type.code in member.pending, probability)
+                Candidate(
+                    message_type.code in member.pending, probabilities[message_type.social_risk]
+                )
                 for message_type in types
             ]
             stream = context.streams.agent("speech", agent)
@@ -434,6 +445,9 @@ class GaspModel:
                     "The expression policy expressed a type without pending intention, at "
                     f"positions {expressed}."
                 )
+            if alert:
+                for intention in member.pending.values():
+                    intention.alert_decisions += 1
             context.publish(
                 Consulted(
                     tick,
@@ -446,6 +460,7 @@ class GaspModel:
                     reward_seen=reward if state is not None else None,
                     reward_role=role,
                     decision_climate=decision_climate,
+                    decision_fear=decision_fear,
                     probability=probability,
                     spoke=bool(expressed),
                     pending_intentions=len(member.pending),
@@ -454,12 +469,46 @@ class GaspModel:
                 )
             )
             for position in expressed:
-                self._express(context, agent, member, types[position])
+                self._express(context, agent, member, types[position], alert=alert)
             self._pass_occasion(context, agent, member)
             if expressed:
                 member.last_spoke = tick
             member.impression = impression
             member.previous = tick
+
+    def _probabilities(
+        self,
+        agent: int,
+        member: _Member,
+        decision_climate: float,
+        decision_fear: float,
+        *,
+        alert: bool,
+    ) -> dict[float, float]:
+        """Return the probability of expressing a message, by social risk.
+
+        One entry for risk 0 (the probability of speaking) and one per risk of a type.
+        """
+        probabilities: dict[float, float] = {}
+        for risk in (0.0, *(message_type.social_risk for message_type in self.message_types)):
+            if risk in probabilities:
+                continue
+            speaker = SpeakerView(
+                member.safety,
+                decision_climate,
+                member.speak_propensity,
+                decision_fear,
+                risk,
+            )
+            probabilities[risk] = _check_unit(
+                f"probability of speaking of member {agent}",
+                self.courage.probability(
+                    self.expression.probability(speaker),
+                    alert=alert,
+                    sensitivity=member.proxy_sensitivity,
+                ),
+            )
+        return probabilities
 
     # ----------------------------------------------------------------- intentions
 
@@ -493,7 +542,13 @@ class GaspModel:
         self._intentions += 1
 
     def _express(
-        self, context: StepContext, agent: int, member: _Member, message_type: MessageType
+        self,
+        context: StepContext,
+        agent: int,
+        member: _Member,
+        message_type: MessageType,
+        *,
+        alert: bool,
     ) -> None:
         """Write the message of the pending intention of ``message_type``."""
         tick = context.tick
@@ -505,7 +560,9 @@ class GaspModel:
         context.publish(
             MessagePosted(tick, message.number, agent, message_type.code, intention.number, age)
         )
-        self._end(context, agent, member, message_type, EXPRESSED, message=message.number)
+        self._end(
+            context, agent, member, message_type, EXPRESSED, message=message.number, alert=alert
+        )
 
     def _pass_occasion(self, context: StepContext, agent: int, member: _Member) -> None:
         """Intentions not expressed have let an occasion pass; end those that cannot wait."""
@@ -530,9 +587,15 @@ class GaspModel:
         status: str,
         *,
         message: int | None = None,
+        alert: bool | None = None,
     ) -> None:
-        """Remove a pending intention and publish how it ended."""
+        """Remove a pending intention and publish how it ended.
+
+        ``alert`` tells whether the alert was seen at the consultation where it was
+        expressed; ``None`` if it was not expressed.
+        """
         intention = member.pending.pop(message_type.code)
+        proxy = self.proxy_state is not None
         context.publish(
             IntentionEnded(
                 context.tick,
@@ -545,6 +608,8 @@ class GaspModel:
                 age_hours=self.grid.ticks_to_hours(context.tick - intention.created),
                 missed_occasions=intention.decisions,
                 message=message,
+                alert_decisions=intention.alert_decisions if proxy else None,
+                expressed_with_alert=alert if proxy else None,
             )
         )
 

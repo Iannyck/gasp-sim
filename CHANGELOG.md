@@ -9,6 +9,29 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Social risk of message types (ADR-0022): `social_risk`, from 0 to 1 (0 by default), a
+  fixed property of each type. The six default types: `help_request` 1.0, `disagreement`
+  1.0, `question` 0.6, `help_response` 0.3, `status_update` 0.3, `socio_emotional` 0.1
+  (modelling assumptions; the order rests on the literature on psychological safety and
+  voice, the values are to be explored); `generic` 0.
+- Fear of isolation (ADR-0022): `big_five` draws neuroticism (slot `traits.neuroticism`,
+  from the fifth personality seed, so extraversion and agreeableness keep their draws);
+  `fear_of_isolation` is a range of neuroticism; `fixed` gives 0.5.
+- The probability of expressing a message falls with `fear_risk_weight × fear × risk`
+  (`fear_risk_weight` 2 for `logistic`, 0 for `linear`); one probability per type. The
+  probability of speaking, used by the gate of `gate_then_choose`, is the one of a message
+  of risk 0.
+- Courage `fear` (weight 0.8): the alert lowers the fear of isolation with which a member
+  decides; it helps most with risky messages. `climate` stays the default.
+- Outputs: `neuroticism` and `fear_of_isolation` in `agents`; `mean_neuroticism` in
+  `windows` and `run`; `social_risk` in `message_types` and `types`; `decision_fear` in
+  `consultations`; `alert_decisions` and `expressed_with_alert` in `intentions`;
+  `decisions`, `decisions_with_alert`, `expressed_with_alert` and `expressed_without_alert`
+  in `types`. The columns about the alert are descriptive: the effect of the proxy is
+  measured against the paired control condition.
+- `FearCourage` in `gasp_sim.model.reactions`; `SOCIAL_RISKS` and `SPEECH_INTERCEPTS` in
+  `gasp_sim.model.config`.
+
 - Message types and intentions (ADR-0021, refining ADR-0004): `message_types` gives each
   type a code, a domain (`task`, `socio_emotional`, `unspecified`), the source of its
   intentions (`always`, or `rate` with `per_hour`) and their lifetime (`consultation`, or
@@ -170,12 +193,24 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Continuous integration on GitHub Actions (lint, types, layer rules, tests on Python
   3.12 to 3.15, documentation build).
 - Sphinx documentation with MyST and numpydoc, including the Architecture Decision
-  Records 0001 to 0020.
+  Records 0001 to 0022.
 - README: current status, how to run the example model, and BibTeX entries for the
   software and the paper.
 
 ### Changed
 
+- **Each speech model sets its intercept** (ADR-0022), so that an average member speaks
+  at about 38 % of their consultations: `single_type` and `two_stage` −0.5,
+  `independent_types` −2.0, `intentions` −1.27 (the new default of `logistic`). A speech
+  preset sets `expression: {type: logistic, intercept: ...}`: give it before a preset that
+  chooses `linear`. Files without preset change results (intercept, risks, neuroticism);
+  files with the `article` preset do not (new columns only); `article_intentions.yaml`
+  changes, `article_two_stage.yaml` keeps its participation but chooses other types.
+- **Extension API:** the `Courage` protocol has a new method `fear_of_isolation(fear, *,
+  alert, sensitivity)`; a courage written by an extension must add it.
+- `listed` personalities require `neuroticism` in every profile.
+- `consultations.probability` is the probability of a message of risk 0 (the same as
+  before with the single type `generic`).
 - **The default speech model is `intentions`** (ADR-0021): files without preset change
   results. With the values of this step, the default model shows no decline of
   participation in the control condition and almost no effect of the proxy; this is a

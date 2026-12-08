@@ -7,7 +7,7 @@ import pytest
 
 from gasp_sim.api import GASP, ConfigError, config_json_schema, parse_config
 from gasp_sim.experiment.gasp import check_windows
-from gasp_sim.model.config import GaspConfig, default_registry
+from gasp_sim.model.config import SPEECH_INTERCEPTS, GaspConfig, default_registry
 
 
 def write(tmp_path: Path, text: str) -> Path:
@@ -34,10 +34,11 @@ def test_defaults() -> None:
     assert resolved["climate_rule"] == {"type": "ema", "inertia_hours": 16.0}
     assert resolved["expression"] == {
         "type": "logistic",
-        "intercept": -0.5,
+        "intercept": -1.27,
         "safety_weight": 2.0,
         "climate_weight": 2.0,
         "propensity_weight": 1.0,
+        "fear_risk_weight": 2.0,
     }
     identity = {"low": 0.0, "high": 1.0}
     assert resolved["personality"] == {
@@ -45,10 +46,12 @@ def test_defaults() -> None:
         "traits": {
             "extraversion": {"type": "beta", "mean": 0.5, "sd": 0.15},
             "agreeableness": {"type": "beta", "mean": 0.5, "sd": 0.15},
+            "neuroticism": {"type": "beta", "mean": 0.5, "sd": 0.15},
         },
         "proxy_sensitivity": identity,
         "reward_sensitivity": identity,
         "speak_propensity": identity,
+        "fear_of_isolation": identity,
     }
     assert resolved["proxy"] == {
         "type": "gasp",
@@ -92,7 +95,22 @@ SIX = {
     "status_update": "task",
     "socio_emotional": "socio_emotional",
 }
+RISKS = {
+    "help_request": 1.0,
+    "disagreement": 1.0,
+    "question": 0.6,
+    "help_response": 0.3,
+    "status_update": 0.3,
+    "socio_emotional": 0.1,
+}
 ALWAYS = {"source": {"type": "always"}, "lifetime": {"type": "consultation"}}
+GENERIC = {"generic": {"domain": "unspecified", "social_risk": 0.0, **ALWAYS}}
+
+
+def six(kind: dict[str, object]) -> dict[str, object]:
+    return {
+        code: {"domain": domain, "social_risk": RISKS[code], **kind} for code, domain in SIX.items()
+    }
 
 
 def speech(text: str) -> tuple[dict[str, object], dict[str, object]]:
@@ -102,7 +120,7 @@ def speech(text: str) -> tuple[dict[str, object], dict[str, object]]:
 
 def test_the_default_speech_model_is_intentions() -> None:
     types, policy = speech("seed: 1\ndays: 1\n")
-    assert types == {code: {"domain": domain, **INTENTION} for code, domain in SIX.items()}
+    assert types == six(INTENTION)
     assert policy == {"type": "independent"}
     assert speech("preset: intentions\nseed: 1\ndays: 1\n") == (types, policy)
 
@@ -110,33 +128,48 @@ def test_the_default_speech_model_is_intentions() -> None:
 @pytest.mark.parametrize(
     ("presets", "types", "policy"),
     [
-        ("article", {"generic": {"domain": "unspecified", **ALWAYS}}, "independent"),
-        ("single_type", {"generic": {"domain": "unspecified", **ALWAYS}}, "independent"),
-        (
-            "[article, independent_types]",
-            {code: {"domain": domain, **ALWAYS} for code, domain in SIX.items()},
-            "independent",
-        ),
-        (
-            "[article, two_stage]",
-            {code: {"domain": domain, **ALWAYS} for code, domain in SIX.items()},
-            "gate_then_choose",
-        ),
-        (
-            "[article, intentions]",
-            {code: {"domain": domain, **INTENTION} for code, domain in SIX.items()},
-            "independent",
-        ),
+        ("article", GENERIC, "independent"),
+        ("single_type", GENERIC, "independent"),
+        ("[article, independent_types]", six(ALWAYS), "independent"),
+        ("[article, two_stage]", six(ALWAYS), "gate_then_choose"),
+        ("[article, intentions]", six(INTENTION), "independent"),
     ],
 )
 def test_speech_models_are_presets(presets: str, types: object, policy: str) -> None:
     assert speech(f"preset: {presets}\nseed: 1\ndays: 1\n") == (types, {"type": policy})
 
 
+@pytest.mark.parametrize(
+    ("presets", "intercept"),
+    [
+        ("", -1.27),
+        ("article", -0.5),
+        ("single_type", -0.5),
+        ("two_stage", -0.5),
+        ("independent_types", -2.0),
+        ("intentions", -1.27),
+        ("[article, independent_types]", -2.0),
+        ("[article, intentions]", -1.27),
+        ("[intentions, article]", -0.5),
+    ],
+)
+def test_each_speech_model_sets_its_intercept(presets: str, intercept: float) -> None:
+    text = (f"preset: {presets}\n" if presets else "") + "seed: 1\ndays: 1\n"
+    expression = parse_config(text, GaspConfig, default_registry()).resolved()["expression"]
+    assert expression["type"] == "logistic"
+    assert expression["intercept"] == intercept
+
+
+def test_a_speech_model_keeps_the_other_weights_of_the_setting() -> None:
+    text = "preset: [article, intentions]\nseed: 1\nexpression: {safety_weight: 3}\n"
+    expression = parse_config(text, GaspConfig, default_registry()).resolved()["expression"]
+    assert (expression["intercept"], expression["safety_weight"]) == (-1.27, 3.0)
+
+
 def test_the_message_types_of_a_file_replace_those_of_the_presets() -> None:
     text = "preset: [article, intentions]\nseed: 1\nmessage_types: {question: {domain: task}}\n"
     types, _ = speech(text)
-    assert types == {"question": {"domain": "task", **ALWAYS}}
+    assert types == {"question": {"domain": "task", "social_risk": 0.0, **ALWAYS}}
 
 
 def test_a_combined_preset_keeps_the_setting_of_the_first_one() -> None:
@@ -165,6 +198,8 @@ def test_a_combined_preset_keeps_the_setting_of_the_first_one() -> None:
         ),
         ("{a: {domain: task, lifetime: {type: hours, hours: 0}}}", "must be greater than 0"),
         ("{a: {domain: task, sorce: always}}", "unknown setting; did you mean 'source'?"),
+        ("{a: {domain: task, social_risk: 1.5}}", "message_types → a → social_risk: must be at"),
+        ("{a: {domain: task, social_risk: -0.1}}", "message_types → a → social_risk: must be at"),
     ],
 )
 def test_message_types_are_checked(types: str, message: str) -> None:
@@ -196,6 +231,7 @@ def test_a_rate_of_zero_switches_a_type_off() -> None:
     assert types == {
         "a": {
             "domain": "task",
+            "social_risk": 0.0,
             "source": {"type": "rate", "per_hour": 0.0},
             "lifetime": {"type": "consultation"},
         }
@@ -387,6 +423,10 @@ def test_the_speech_examples_differ_from_the_article_by_the_speech_model_only(
     assert other.pop("expression_policy") == {"type": policy}
     assert list(article.pop("message_types")) == ["generic"]
     article.pop("expression_policy")
-    assert other.pop("preset") == ["article", name.removeprefix("article_").removesuffix(".yaml")]
+    speech = name.removeprefix("article_").removesuffix(".yaml")
+    assert other.pop("preset") == ["article", speech]
     article.pop("preset")
+    # The speech model also sets its intercept, with the other weights of the setting.
+    assert other["expression"].pop("intercept") == SPEECH_INTERCEPTS[speech]
+    article["expression"].pop("intercept")
     assert other == article

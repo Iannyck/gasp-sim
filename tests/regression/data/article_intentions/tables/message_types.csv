@@ -1,7 +1,7 @@
-run_id,tick,day,minutes,message_type,domain,source,lifetime
-article_intentions,0,0,0,disagreement,task,rate,hours
-article_intentions,0,0,0,help_request,task,rate,hours
-article_intentions,0,0,0,help_response,task,rate,hours
-article_intentions,0,0,0,question,task,rate,hours
-article_intentions,0,0,0,socio_emotional,socio_emotional,rate,hours
-article_intentions,0,0,0,status_update,task,rate,hours
+run_id,tick,day,minutes,message_type,domain,source,lifetime,social_risk
+article_intentions,0,0,0,disagreement,task,rate,hours,1.0
+article_intentions,0,0,0,help_request,task,rate,hours,1.0
+article_intentions,0,0,0,help_response,task,rate,hours,0.3
+article_intentions,0,0,0,question,task,rate,hours,0.6
+article_intentions,0,0,0,socio_emotional,socio_emotional,rate,hours,0.1
+article_intentions,0,0,0,status_update,task,rate,hours,0.3

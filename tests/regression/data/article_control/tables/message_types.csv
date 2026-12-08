@@ -1,2 +1,2 @@
-run_id,tick,day,minutes,message_type,domain,source,lifetime
-article_control,0,0,0,generic,unspecified,always,consultation
+run_id,tick,day,minutes,message_type,domain,source,lifetime,social_risk
+article_control,0,0,0,generic,unspecified,always,consultation,0.0

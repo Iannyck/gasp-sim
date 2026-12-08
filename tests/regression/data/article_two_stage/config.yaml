@@ -37,39 +37,46 @@ expression:
   safety_weight: 2.0
   climate_weight: 2.0
   propensity_weight: 1.0
+  fear_risk_weight: 2.0
 message_types:
   help_request:
     domain: task
+    social_risk: 1.0
     source:
       type: always
     lifetime:
       type: consultation
   disagreement:
     domain: task
+    social_risk: 1.0
     source:
       type: always
     lifetime:
       type: consultation
   question:
     domain: task
+    social_risk: 0.6
     source:
       type: always
     lifetime:
       type: consultation
   help_response:
     domain: task
+    social_risk: 0.3
     source:
       type: always
     lifetime:
       type: consultation
   status_update:
     domain: task
+    social_risk: 0.3
     source:
       type: always
     lifetime:
       type: consultation
   socio_emotional:
     domain: socio_emotional
+    social_risk: 0.1
     source:
       type: always
     lifetime:
@@ -81,6 +88,7 @@ personality:
   proxy_sensitivity: 1.0
   reward_sensitivity: 1.0
   speak_propensity: 0.5
+  fear_of_isolation: 0.5
 proxy:
   type: gasp
   trigger:

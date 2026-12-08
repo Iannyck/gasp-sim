@@ -1,7 +1,7 @@
-run_id,message_type,domain,intentions,expressed,expired,replaced,pending_at_end,silence_share,mean_age_at_expression_hours
-article_two_stage,disagreement,task,800,71,729,0,0,0.91125,0.0
-article_two_stage,help_request,task,800,91,709,0,0,0.88625,0.0
-article_two_stage,help_response,task,800,81,719,0,0,0.89875,0.0
-article_two_stage,question,task,800,53,747,0,0,0.93375,0.0
-article_two_stage,socio_emotional,socio_emotional,800,65,735,0,0,0.91875,0.0
-article_two_stage,status_update,task,800,75,725,0,0,0.90625,0.0
+run_id,message_type,domain,intentions,expressed,expired,replaced,pending_at_end,silence_share,mean_age_at_expression_hours,social_risk,decisions,decisions_with_alert,expressed_with_alert,expressed_without_alert
+article_two_stage,disagreement,task,800,53,747,0,0,0.93375,0.0,1.0,800,240,11,42
+article_two_stage,help_request,task,800,65,735,0,0,0.91875,0.0,1.0,800,240,22,43
+article_two_stage,help_response,task,800,96,704,0,0,0.88,0.0,0.3,800,240,27,69
+article_two_stage,question,task,800,64,736,0,0,0.92,0.0,0.6,800,240,16,48
+article_two_stage,socio_emotional,socio_emotional,800,76,724,0,0,0.905,0.0,0.1,800,240,24,52
+article_two_stage,status_update,task,800,82,718,0,0,0.8975,0.0,0.3,800,240,37,45

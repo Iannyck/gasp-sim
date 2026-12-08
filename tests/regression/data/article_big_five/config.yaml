@@ -35,9 +35,11 @@ expression:
   safety_weight: 2.0
   climate_weight: 2.0
   propensity_weight: 1.0
+  fear_risk_weight: 2.0
 message_types:
   generic:
     domain: unspecified
+    social_risk: 0.0
     source:
       type: always
     lifetime:
@@ -55,6 +57,10 @@ personality:
       type: beta
       mean: 0.5
       sd: 0.15
+    neuroticism:
+      type: beta
+      mean: 0.5
+      sd: 0.15
   proxy_sensitivity:
     low: 0.0
     high: 1.0
@@ -62,6 +68,9 @@ personality:
     low: 0.0
     high: 1.0
   speak_propensity:
+    low: 0.0
+    high: 1.0
+  fear_of_isolation:
     low: 0.0
     high: 1.0
 proxy:
