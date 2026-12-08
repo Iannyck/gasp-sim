@@ -6,12 +6,21 @@ to say** (expression, :mod:`gasp_sim.model.policies`) (ADR-0004, ADR-0021).
 Message types
 -------------
 Every message has a type, which stands for its content. Types are configuration data, not
-code: a type is a code (``help_request``), a domain and the source and lifetime of its
-intentions. The six default types are a simplified adaptation inspired by Bales' Interaction
-Process Analysis (1950) [modelling assumption]: ``help_request``, ``disagreement``,
-``question``, ``help_response``, ``status_update`` and ``socio_emotional``. The type
-``generic`` is the single type of the article's speech model. The domain only groups types
-in analyses; it has no effect on the simulation.
+code: a type is a code (``help_request``), a domain, a social risk and the source and
+lifetime of its intentions. The six default types are a simplified adaptation inspired by
+Bales' Interaction Process Analysis (1950) [modelling assumption]: ``help_request``,
+``disagreement``, ``question``, ``help_response``, ``status_update`` and
+``socio_emotional``. The type ``generic`` is the single type of the article's speech
+model. The domain only groups types in analyses; it has no effect on the simulation.
+
+The **social risk** of a type, from 0 to 1, is how much expressing it exposes the member
+to being judged (ADR-0022). It lowers the probability of expressing a message of the type,
+in proportion to the member's fear of isolation (:mod:`gasp_sim.model.expression`). It is
+a fixed property of the type [modelling assumption]: asking for help and disagreeing are
+the most exposed (1.0), then a question (0.6), an answer to a request and a status update
+(0.3), and socio-emotional messages (0.1); ``generic`` has 0, so the article's model is
+unchanged. The order rests on the literature on psychological safety and voice; the
+values are assumptions to be explored.
 
 Intentions
 ----------
@@ -274,13 +283,23 @@ class HoursLifetime:
 
 
 class MessageTypeParameters(ConfigSection):
-    """A message type: its domain, and the source and lifetime of its intentions."""
+    """A message type: its domain, social risk, and the source and lifetime of its intentions."""
 
     domain: Domain = Field(
         description=(
             "Domain of the type, for analyses only: 'task', 'socio_emotional', or "
             "'unspecified' (the article's 'generic' type)."
         )
+    )
+    social_risk: float = Field(
+        default=0.0,
+        ge=0,
+        le=1,
+        description=(
+            "How much expressing a message of this type exposes the member to being judged, "
+            "from 0 (no risk) to 1; it lowers the probability of expressing it in proportion "
+            "to the member's fear of isolation."
+        ),
     )
     source: Annotated[ComponentParameters, Slot(INTENTION_SOURCE, default="always")] = Field(
         description="Where the intentions of this type come from."
@@ -306,6 +325,8 @@ class MessageType:
         Lifetime of its intentions.
     source_name, lifetime_name : str
         Names of the source and of the lifetime in the configuration, for the outputs.
+    social_risk : float
+        Social risk of its messages, in [0, 1].
     """
 
     code: str
@@ -314,6 +335,7 @@ class MessageType:
     lifetime: IntentionLifetime
     source_name: str
     lifetime_name: str
+    social_risk: float = 0.0
 
     @classmethod
     def generic(cls) -> MessageType:
@@ -329,8 +351,8 @@ def check_types(types: Sequence[MessageType]) -> tuple[MessageType, ...]:
     Raises
     ------
     ValueError
-        If there is no type, a code appears twice, or a source always present has a
-        lifetime longer than one consultation.
+        If there is no type, a code appears twice, a social risk is not in [0, 1], or a
+        source always present has a lifetime longer than one consultation.
     """
     if not types:
         raise ValueError("At least one message type is needed.")
@@ -339,6 +361,12 @@ def check_types(types: Sequence[MessageType]) -> tuple[MessageType, ...]:
     if len(set(codes)) != len(codes):
         raise ValueError(f"Message type codes must be unique, got {codes}.")
     for item in ordered:
+        risk = item.social_risk
+        if not (isinstance(risk, int | float) and math.isfinite(risk) and 0 <= risk <= 1):
+            raise ValueError(
+                f"Message type {item.code!r}: the social risk must be a number in [0, 1], "
+                f"got {risk!r}."
+            )
         if item.source.always_present() and not item.lifetime.lasts_one_consultation():
             raise ValueError(
                 f"Message type {item.code!r}: a source always present needs the lifetime "

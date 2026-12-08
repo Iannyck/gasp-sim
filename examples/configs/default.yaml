@@ -47,13 +47,17 @@ climate_rule:
 
 expression:
   type: logistic                 # probability of expressing an intention at a consultation
-  intercept: -0.5                # average member, neutral climate: says what they have to
-                                 # say about 38 % of the time (speaking in public has a
-                                 # cost); with several intentions, and intentions that wait,
-                                 # a member speaks at more consultations than that
+  intercept: -1.27               # baseline: with the speech model below, a member of average
+                                 # safety, propensity and fear, in a neutral climate, speaks
+                                 # at about 38 % of their consultations (speaking in public
+                                 # has a cost). Each speech model sets its own value
+                                 # (single_type and two_stage: -0.5; independent_types: -2.0)
   safety_weight: 2.0             # least safe vs safest member
   climate_weight: 2.0            # silent vs fully active perceived climate
   propensity_weight: 1.0         # least vs most inclined to speak (from extraversion)
+  fear_risk_weight: 2.0          # a risky message (social risk 1) is less often expressed,
+                                 # the more so as the member fears isolation (from
+                                 # neuroticism); 0: the risk has no effect
 
 # What members have to say: each type gives intentions at 0.5 per working hour, which wait
 # at most 2 hours to be expressed. With six types and consultations every 30 minutes, at
@@ -61,13 +65,15 @@ expression:
 # that wait come on top). To compare with and without a type, set its rate to 0 rather
 # than removing it: the random draws of the other types then stay the same. Other speech
 # models are presets: "preset: single_type" (the article's), independent_types, two_stage.
+# The social risk of a type (0 to 1) is how much saying it exposes the member to being
+# judged: asking for help and disagreeing are the most exposed.
 message_types:
-  help_request:    {domain: task, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
-  disagreement:    {domain: task, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
-  question:        {domain: task, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
-  help_response:   {domain: task, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
-  status_update:   {domain: task, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
-  socio_emotional: {domain: socio_emotional, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
+  help_request:    {domain: task, social_risk: 1.0, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
+  disagreement:    {domain: task, social_risk: 1.0, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
+  question:        {domain: task, social_risk: 0.6, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
+  help_response:   {domain: task, social_risk: 0.3, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
+  status_update:   {domain: task, social_risk: 0.3, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
+  socio_emotional: {domain: socio_emotional, social_risk: 0.1, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
 
 expression_policy: independent   # each pending intention is expressed or not, independently;
                                  # or: gate_then_choose (decide to speak, then say one thing)
@@ -78,10 +84,12 @@ personality:
   traits:                        # distribution of each trait in the team
     extraversion: {type: beta, mean: 0.5, sd: 0.15}    # or: {type: uniform, low: 0, high: 1}
     agreeableness: {type: beta, mean: 0.5, sd: 0.15}
+    neuroticism: {type: beta, mean: 0.5, sd: 0.15}
   # Each parameter = low + (high - low) * its trait; by default, the trait itself.
   proxy_sensitivity: {low: 0.0, high: 1.0}   # courage at the alert, from agreeableness
   reward_sensitivity: {low: 0.0, high: 1.0}  # reinforcement by the reward, from extraversion
   speak_propensity: {low: 0.0, high: 1.0}    # propensity to speak, from extraversion
+  fear_of_isolation: {low: 0.0, high: 1.0}   # fear of being judged, from neuroticism
 
 proxy:                           # the affective proxy; "proxy: none" for the control condition
   type: gasp                     # the dog of the article: napping, waiting (sad), celebrating
@@ -98,6 +106,9 @@ reactions:                       # how members react to the signal of the proxy
     type: climate                # the sad dog raises the climate with which members decide...
     weight: 0.4                  # ...by 0.4 x the sensitivity of the member (about 0.2 for
                                  # an average member); or: log_odds (weight 0.8)
+    # type: fear                 # or: the sad dog lowers the fear of isolation with which
+    # weight: 0.8                # members decide, by 0.8 x their sensitivity: it helps
+                                 # most with risky messages (asking for help, disagreeing)
   reinforcement:
     type: climate                # the happy dog moves impressions of the climate towards 1...
     weight: 0.0                  # ...by this share of the gap (0: no reinforcement)

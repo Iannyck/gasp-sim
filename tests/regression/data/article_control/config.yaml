@@ -35,9 +35,11 @@ expression:
   safety_weight: 2.0
   climate_weight: 2.0
   propensity_weight: 1.0
+  fear_risk_weight: 2.0
 message_types:
   generic:
     domain: unspecified
+    social_risk: 0.0
     source:
       type: always
     lifetime:
@@ -49,6 +51,7 @@ personality:
   proxy_sensitivity: 1.0
   reward_sensitivity: 1.0
   speak_propensity: 0.5
+  fear_of_isolation: 0.5
 proxy:
   type: none
 reactions:

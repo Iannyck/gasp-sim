@@ -1,7 +1,9 @@
 # ADR-0004: Intention-based speech model (intentions, then expression), configurable with presets
 
 - **Status:** Accepted; refined by ADR-0021 (implementation in step 6.4a; the speech
-  preset `article` is named `single_type`; intentions can also end as `replaced`)
+  preset `article` is named `single_type`; intentions can also end as `replaced`) and by
+  ADR-0022 (the guardrail is decided: no reaction targets a message type; the term fear of
+  isolation × social risk is subtracted from the log-odds)
 - **Date:** 2026-11-04
 - **Related:** ODD §2.5, §7.3, §7.6, §8; ADR-0002, ADR-0005
 

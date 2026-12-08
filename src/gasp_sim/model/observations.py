@@ -4,7 +4,8 @@ Each observation is a frozen dataclass with a ``tick`` field; every other field 
 description, and a unit when it has one. The model does not know how they are recorded:
 the tables and summaries are declared in :mod:`gasp_sim.experiment.gasp`.
 
-Agents, messages and windows are numbered from 0, as everywhere in the engine.
+Agents, messages and windows are numbered from 0, as everywhere in the engine. Fields added
+in a later step come last, so that the columns of earlier outputs keep their place.
 """
 
 from __future__ import annotations
@@ -74,6 +75,24 @@ class AgentDescribed:
         metadata={
             "description": (
                 "Sensitivity of the member to the reward of the proxy (reinforcement)."
+            ),
+            "unit": "1",
+        }
+    )
+    neuroticism: float | None = field(
+        metadata={
+            "description": (
+                "Neuroticism of the member (Big Five), from 0 to 1; empty without personality "
+                "profile ('fixed')."
+            ),
+            "unit": "1",
+        }
+    )
+    fear_of_isolation: float = field(
+        metadata={
+            "description": (
+                "Fear of the member of being isolated for what they say (0.5: average); it "
+                "weighs the social risk of a message."
             ),
             "unit": "1",
         }
@@ -150,8 +169,9 @@ class Consulted:
     probability: float = field(
         metadata={
             "description": (
-                "Probability of expressing an intention at this consultation (the same for "
-                "every type)."
+                "Probability of speaking at this consultation: the probability of expressing "
+                "a message of social risk 0 (the one of every type in the article's speech "
+                "model). A riskier type has a lower probability."
             ),
             "unit": "1",
         }
@@ -172,6 +192,15 @@ class Consulted:
                 "Whether the member decided to speak, with the policy 'gate_then_choose' (true "
                 "with no pending intention: nothing to say); empty with the other policies."
             )
+        }
+    )
+    decision_fear: float = field(
+        metadata={
+            "description": (
+                "Fear of isolation with which the member decided: their fear, lowered by the "
+                "courage 'fear' when the alert is seen."
+            ),
+            "unit": "1",
         }
     )
 
@@ -221,6 +250,12 @@ class MessageTypeDescribed:
             "description": "Lifetime of its intentions, by name ('consultation', 'hours'...)."
         }
     )
+    social_risk: float = field(
+        metadata={
+            "description": "Social risk of its messages, from 0 (none) to 1.",
+            "unit": "1",
+        }
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -266,6 +301,27 @@ class IntentionEnded:
     )
     message: int | None = field(
         metadata={"description": "Number of the message that expressed it; empty otherwise."}
+    )
+    alert_decisions: int | None = field(
+        metadata={
+            "description": (
+                "Decisions at which it was pending while the member saw the alert of the "
+                "proxy, including the one at which it was expressed; empty without proxy. "
+                "Descriptive only: the alert comes when the climate is already low, so "
+                "comparing with and without alert does not measure its effect; compare with "
+                "the paired control condition."
+            ),
+            "unit": "decision",
+        }
+    )
+    expressed_with_alert: bool | None = field(
+        metadata={
+            "description": (
+                "Whether it was expressed at a consultation where the member saw the alert; "
+                "empty if it was not expressed, or without proxy. Descriptive only (see "
+                "'alert_decisions')."
+            )
+        }
     )
 
 

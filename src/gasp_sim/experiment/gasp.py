@@ -127,6 +127,7 @@ def build_message_types(loaded: LoadedConfig[GaspConfig]) -> list[MessageType]:
             registry.create(INTENTION_LIFETIME, parameters.lifetime),
             getattr(parameters.source, RESERVED_COMPONENT_KEY),
             getattr(parameters.lifetime, RESERVED_COMPONENT_KEY),
+            parameters.social_risk,
         )
         for code, parameters in loaded.config.message_types.items()
     ]
@@ -345,7 +346,8 @@ class ParticipationRow:
         metadata={
             "description": (
                 "Share of the consultations with alert at which the member spoke; empty "
-                "without such consultation."
+                "without such consultation. Descriptive only: the alert comes when the "
+                "climate is already low; compare with the paired control condition."
             ),
             "unit": "1",
         }
@@ -395,6 +397,15 @@ class ParticipationRow:
             "unit": "1",
         }
     )
+    mean_neuroticism: float | None = field(
+        metadata={
+            "description": (
+                "Mean neuroticism of the members (composition of the team); empty without "
+                "personality profile."
+            ),
+            "unit": "1",
+        }
+    )
 
 
 class ParticipationSummary:
@@ -407,6 +418,7 @@ class ParticipationSummary:
         self._episode: int | None = None
         self._extraversion: list[float] = []
         self._agreeableness: list[float] = []
+        self._neuroticism: list[float] = []
         self._reset()
 
     def _reset(self) -> None:
@@ -430,6 +442,8 @@ class ParticipationSummary:
                 self._extraversion.append(observation.extraversion)
             if observation.agreeableness is not None:
                 self._agreeableness.append(observation.agreeableness)
+            if observation.neuroticism is not None:
+                self._neuroticism.append(observation.neuroticism)
         elif isinstance(observation, Consulted):
             self._consultations += 1
             self._spoke += observation.spoke
@@ -477,6 +491,7 @@ class ParticipationSummary:
             celebrating_share=_share(self._states, CELEBRATING),
             mean_extraversion=_mean(self._extraversion),
             mean_agreeableness=_mean(self._agreeableness),
+            mean_neuroticism=_mean(self._neuroticism),
         )
         self._reset()
 
@@ -514,7 +529,8 @@ class AgentRunRow:
         metadata={
             "description": (
                 "Share of the member's consultations with alert at which they spoke; empty "
-                "without such consultation."
+                "without such consultation. Descriptive only: the alert comes when the "
+                "climate is already low; compare with the paired control condition."
             ),
             "unit": "1",
         }
@@ -643,6 +659,48 @@ class TypeRunRow:
             "unit": "hour",
         }
     )
+    social_risk: float = field(
+        metadata={"description": "Social risk of the messages of this type.", "unit": "1"}
+    )
+    decisions: int = field(
+        metadata={
+            "description": (
+                "Decisions at which an intention of this type was pending (expressed or not): "
+                "the occasions to express it. Expressed / decisions is its rate of expression "
+                "per occasion."
+            ),
+            "unit": "decision",
+        }
+    )
+    decisions_with_alert: int | None = field(
+        metadata={
+            "description": (
+                "Among the decisions, those at which the member saw the alert of the proxy; "
+                "empty without proxy. Descriptive only: the alert comes when the climate is "
+                "already low, so the rates with and without alert do not measure its effect; "
+                "compare with the paired control condition."
+            ),
+            "unit": "decision",
+        }
+    )
+    expressed_with_alert: int | None = field(
+        metadata={
+            "description": (
+                "Intentions expressed at a consultation where the member saw the alert; empty "
+                "without proxy. Descriptive only (see 'decisions_with_alert')."
+            ),
+            "unit": "intention",
+        }
+    )
+    expressed_without_alert: int | None = field(
+        metadata={
+            "description": (
+                "Intentions expressed at a consultation without alert; empty without proxy. "
+                "Descriptive only (see 'decisions_with_alert')."
+            ),
+            "unit": "intention",
+        }
+    )
 
 
 class TypeRunSummary:
@@ -650,18 +708,39 @@ class TypeRunSummary:
 
     def __init__(self) -> None:
         self._domains: dict[str, str] = {}
+        self._risks: dict[str, float] = {}
         self._counts: dict[tuple[str, str], int] = {}
         self._ages: dict[str, list[float]] = {}
+        self._decisions: dict[str, int] = {}
+        self._alert_decisions: dict[str, int] = {}
+        self._with_alert: dict[str, int] = {}
+        self._proxy = False
 
     def observe(self, observation: object) -> None:
         """Take one observation into account."""
         if isinstance(observation, MessageTypeDescribed):
             self._domains[observation.message_type] = observation.domain
+            self._risks[observation.message_type] = observation.social_risk
+        elif isinstance(observation, ProxyEvaluated):
+            self._proxy = True
         elif isinstance(observation, IntentionEnded):
-            key = (observation.message_type, observation.status)
+            code = observation.message_type
+            key = (code, observation.status)
             self._counts[key] = self._counts.get(key, 0) + 1
-            if observation.status == EXPRESSED:
-                self._ages.setdefault(observation.message_type, []).append(observation.age_hours)
+            expressed = observation.status == EXPRESSED
+            # The decision at which it was expressed is not a missed occasion.
+            self._decisions[code] = (
+                self._decisions.get(code, 0) + observation.missed_occasions + expressed
+            )
+            if observation.alert_decisions is not None:
+                self._alert_decisions[code] = (
+                    self._alert_decisions.get(code, 0) + observation.alert_decisions
+                )
+            if expressed:
+                self._ages.setdefault(code, []).append(observation.age_hours)
+                self._with_alert[code] = self._with_alert.get(code, 0) + bool(
+                    observation.expressed_with_alert
+                )
 
     def rows(self, period: Period) -> Iterator[TypeRunRow]:
         """Return one row per message type."""
@@ -671,6 +750,7 @@ class TypeRunSummary:
                 for status in (EXPRESSED, EXPIRED, REPLACED, PENDING)
             )
             ended = expressed + expired + replaced
+            with_alert = self._with_alert.get(code, 0)
             yield TypeRunRow(
                 message_type=code,
                 domain=self._domains[code],
@@ -681,6 +761,11 @@ class TypeRunSummary:
                 pending_at_end=pending,
                 silence_share=(expired + replaced) / ended if ended else None,
                 mean_age_at_expression_hours=_mean(self._ages.get(code, [])),
+                social_risk=self._risks[code],
+                decisions=self._decisions.get(code, 0),
+                decisions_with_alert=(self._alert_decisions.get(code, 0) if self._proxy else None),
+                expressed_with_alert=with_alert if self._proxy else None,
+                expressed_without_alert=expressed - with_alert if self._proxy else None,
             )
 
 

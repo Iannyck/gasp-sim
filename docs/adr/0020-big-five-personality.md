@@ -1,6 +1,7 @@
 # ADR-0020: Big Five personality and the parameters that come from it
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-0022 (neuroticism is drawn and gives the fear of
+  isolation; `listed` profiles give `neuroticism`)
 - **Date:** 2026-12-07
 - **Amends:** ADR-0018 (components inside the sections of the parameters of a component),
   ADR-0019 (default weight of the courage)

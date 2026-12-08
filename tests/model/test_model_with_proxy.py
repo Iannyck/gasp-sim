@@ -304,8 +304,8 @@ class Broken:
 
 def test_members_are_described_with_their_profile_and_propensity() -> None:
     profiles = (
-        {"extraversion": 0.9, "agreeableness": 0.1},
-        {"extraversion": 0.1, "agreeableness": 0.9},
+        {"extraversion": 0.9, "agreeableness": 0.1, "neuroticism": 0.2},
+        {"extraversion": 0.1, "agreeableness": 0.9, "neuroticism": 0.8},
     )
     model = make(team_size=2, personality=ListedPersonality(profiles))
     agents = of(AgentDescribed, run(model, 1))
@@ -314,6 +314,12 @@ def test_members_are_described_with_their_profile_and_propensity() -> None:
         (0.1, 0.9, 0.1),
     ]
     assert [a.proxy_sensitivity for a in agents] == [0.1, 0.9]
+    assert [(a.neuroticism, a.fear_of_isolation) for a in agents] == [(0.2, 0.2), (0.8, 0.8)]
+
+
+def test_members_without_profile_have_an_average_fear() -> None:
+    agents = of(AgentDescribed, run(make(team_size=2), 1))
+    assert [(a.neuroticism, a.fear_of_isolation) for a in agents] == [(None, 0.5), (None, 0.5)]
 
 
 def test_the_propensity_changes_the_probability_by_its_weight() -> None:
@@ -332,7 +338,16 @@ def test_the_propensity_changes_the_probability_by_its_weight() -> None:
 def test_a_profile_out_of_range_is_refused() -> None:
     class Wrong:
         def traits(self, agent: int, rng: np.random.Generator) -> Traits:
-            return Traits(0.5, 0.5, 0.5, {"extraversion": 1.5})
+            return Traits(0.5, 0.5, 0.5, 0.5, {"extraversion": 1.5})
 
     with pytest.raises(ValueError, match="extraversion must be a number in"):
+        make(personality=Wrong())
+
+
+def test_a_fear_out_of_range_is_refused() -> None:
+    class Wrong:
+        def traits(self, agent: int, rng: np.random.Generator) -> Traits:
+            return Traits(0.5, 0.5, 0.5, 1.5)
+
+    with pytest.raises(ValueError, match="fear of isolation must be a number in"):
         make(personality=Wrong())

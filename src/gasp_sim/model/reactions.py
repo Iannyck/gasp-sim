@@ -11,7 +11,7 @@ Courage (the alert acts *before* speaking)
 ------------------------------------------
 At a consultation where the member sees the alert, they find the courage to say what they
 would otherwise keep to themselves: their probability of speaking rises at that
-consultation only. Their impression of the climate does not change. Two components:
+consultation only. Their impression of the climate does not change. Three components:
 
 - ``climate`` (default): the member decides with a *decision climate* raised by the alert,
   ``min(1, perceived + weight * proxy_sensitivity)``. The effect goes through the same
@@ -59,6 +59,8 @@ __all__ = [
     "ClimateReinforcement",
     "ClimateReinforcementParameters",
     "Courage",
+    "FearCourage",
+    "FearCourageParameters",
     "LogOddsCourage",
     "LogOddsCourageParameters",
     "Reinforcement",
@@ -79,6 +81,9 @@ class Courage(Protocol):
 
     def probability(self, probability: float, *, alert: bool, sensitivity: float) -> float:
         """Return the probability of speaking after the reaction, in [0, 1]."""
+
+    def fear_of_isolation(self, fear: float, *, alert: bool, sensitivity: float) -> float:
+        """Return the fear of isolation with which the member decides, in [0, 1]."""
 
 
 @runtime_checkable
@@ -135,6 +140,20 @@ class LogOddsCourageParameters(ComponentParameters):
     )
 
 
+class FearCourageParameters(ComponentParameters):
+    """The alert lowers the fear of isolation with which a member decides."""
+
+    weight: float = Field(
+        default=0.8,
+        ge=0,
+        description=(
+            "Share of the fear of isolation removed for a member of sensitivity 1 who sees "
+            "the alert (0: no courage; 1 or more: no fear left). With the Big Five, the "
+            "average member (sensitivity about 0.5) loses about half of it."
+        ),
+    )
+
+
 class ClimateReinforcementParameters(ComponentParameters):
     """The reward moves a member's impression of the climate towards 1."""
 
@@ -174,6 +193,10 @@ class ClimateCourage:
         """Return ``probability`` unchanged."""
         return probability
 
+    def fear_of_isolation(self, fear: float, *, alert: bool, sensitivity: float) -> float:
+        """Return ``fear`` unchanged."""
+        return fear
+
 
 @dataclass(frozen=True, slots=True)
 class LogOddsCourage:
@@ -191,6 +214,31 @@ class LogOddsCourage:
             return probability
         log_odds = math.log(probability / (1 - probability)) + self.weight * sensitivity
         return 1 / (1 + math.exp(-log_odds))
+
+    def fear_of_isolation(self, fear: float, *, alert: bool, sensitivity: float) -> float:
+        """Return ``fear`` unchanged."""
+        return fear
+
+
+@dataclass(frozen=True, slots=True)
+class FearCourage:
+    """Fear ``fear * max(0, 1 - weight * sensitivity)`` when the alert is seen."""
+
+    weight: float
+
+    def decision_climate(self, perceived: float, *, alert: bool, sensitivity: float) -> float:
+        """Return ``perceived`` unchanged."""
+        return perceived
+
+    def probability(self, probability: float, *, alert: bool, sensitivity: float) -> float:
+        """Return ``probability`` unchanged."""
+        return probability
+
+    def fear_of_isolation(self, fear: float, *, alert: bool, sensitivity: float) -> float:
+        """Lower the fear when the alert is seen; it never goes below 0."""
+        if not alert:
+            return fear
+        return fear * max(0.0, 1.0 - self.weight * sensitivity)
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,6 +266,10 @@ def _log_odds_courage(parameters: LogOddsCourageParameters) -> LogOddsCourage:
     return LogOddsCourage(parameters.weight)
 
 
+def _fear_courage(parameters: FearCourageParameters) -> FearCourage:
+    return FearCourage(parameters.weight)
+
+
 def _climate_reinforcement(parameters: ClimateReinforcementParameters) -> ClimateReinforcement:
     return ClimateReinforcement(parameters.weight, parameters.bystander_share)
 
@@ -227,6 +279,7 @@ def register_reactions(registry: Registry) -> None:
     registry.add_extension_point(COURAGE)
     registry.register(COURAGE, Component("climate", ClimateCourageParameters, _climate_courage))
     registry.register(COURAGE, Component("log_odds", LogOddsCourageParameters, _log_odds_courage))
+    registry.register(COURAGE, Component("fear", FearCourageParameters, _fear_courage))
     registry.add_extension_point(REINFORCEMENT)
     registry.register(
         REINFORCEMENT,

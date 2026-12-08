@@ -100,7 +100,9 @@ def test_the_default_is_the_article_speech_model() -> None:
     consultations = of(Consulted, seen)
     messages = of(MessagePosted, seen)
     [described] = of(MessageTypeDescribed, seen)
-    assert described == MessageTypeDescribed(0, "generic", "unspecified", "always", "consultation")
+    assert described == MessageTypeDescribed(
+        0, "generic", "unspecified", "always", "consultation", 0.0
+    )
     assert len(messages) == sum(item.spoke for item in consultations)
     assert all(item.pending_intentions == 1 and item.gate_passed is None for item in consultations)
     assert all(
