@@ -8,9 +8,10 @@ coding, extensible by developers.
 
 > **Status: pre-alpha.** The GASP model runs with the affective proxy GASP and in its
 > control condition (team, climate, typed messages and what members have to say, decisions
-> to speak, the dog, the reactions of the members and their Big Five personalities), from a
-> configuration file and the `gasp-sim` command. The social risk of message types and
-> tasks are being written; batches of runs come later.
+> to speak, the dog, the reactions of the members and their Big Five personalities, the
+> social risk of messages), from a configuration file and the `gasp-sim` command, one run
+> at a time or as experiments of paired runs. Analyses, figures and tasks are being
+> written.
 
 ## Background
 
@@ -96,6 +97,45 @@ stay the same. To switch the social risk off, set `fear_risk_weight: 0` in `expr
 The columns about the alert of the proxy (`speech_with_alert`, `decisions_with_alert`...)
 describe what happened: the alert comes when the climate is already low. The effect of
 the proxy is the difference with the control condition, run with the same seed.
+
+### Running an experiment
+
+An *experiment file* runs many runs around one configuration file: several conditions
+(for example without and with the dog), several values of some settings (a *grid*), and
+many seeds. Two commented examples are in
+[`examples/experiments`](examples/experiments/):
+
+```yaml
+name: proxy_vs_control
+base: ../configs/article.yaml     # an ordinary configuration file
+seeds: {first: 1, count: 100}     # 100 repetitions
+conditions:                       # the same seeds in every condition: paired runs
+  control: {proxy: none}
+  gasp: {}
+grid:                             # optional: every combination of these values
+  reactions.courage.weight: [0.1, 0.2, 0.4]
+```
+
+```bash
+uv run gasp-sim experiment examples/experiments/proxy_vs_control.yaml --dry-run  # check
+uv run gasp-sim experiment examples/experiments/proxy_vs_control.yaml            # run
+```
+
+Settings of a condition or of the grid are merged over the base file as if they had been
+written in it; `reactions.courage.weight` names one setting. The seed of the base file is
+replaced by those of the experiment. Runs are executed in parallel, on every available
+processor but one (`--jobs N` to choose); the results are the same whatever the number of
+processes.
+
+The experiment creates a new directory in `results/` with `runs.csv` (one row per run: its
+cell of the grid, condition, seed, status and main values), the summaries of every run
+gathered in `summary/` (join them with `runs.csv` on `run_id`), and each run in `runs/`.
+Runs are recorded at the `summary` level by default (`recording: {level: full}` in the
+experiment file to keep every table). A run that fails does not stop the others; an
+interrupted experiment is completed with `--resume results/<its directory>`.
+
+From your own Python script, call `run_experiment` under `if __name__ == "__main__":`:
+runs are executed in separate processes, which import the script again.
 
 An example model for developers, with no scientific value, shows the engine on its own:
 see [`examples/toy_chatter`](examples/toy_chatter/README.md).

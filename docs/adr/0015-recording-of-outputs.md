@@ -1,7 +1,8 @@
 # ADR-0015: Recording of outputs (tables, summaries, manifest)
 
 - **Status:** Accepted; amended by ADR-0016 (manifest version 2: run length and records of
-  loaded plugins)
+  loaded plugins) and ADR-0023 (layout of the outputs of an experiment; the seed and the
+  condition of a run stay in the table of runs)
 - **Date:** 2026-11-08
 - **Related:** ADR-0002 (seeds and streams), ADR-0007 (time windows), ADR-0008 (CSV and JSON,
   `full` and `summary` levels), ADR-0011 (notification bus), ADR-0014 (resolved

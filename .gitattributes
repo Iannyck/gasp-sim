@@ -1,0 +1,4 @@
+# Keep Unix line endings in the working tree on every platform, so that
+# reference files and expected outputs compare byte for byte on Windows too.
+# Binary files are detected automatically and left untouched.
+* text=auto eol=lf

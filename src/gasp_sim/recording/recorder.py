@@ -58,7 +58,7 @@ from gasp_sim.recording.tables import (
     SummaryTable,
 )
 
-__all__ = ["MANIFEST_VERSION", "RunRecorder", "default_run_id"]
+__all__ = ["MANIFEST_VERSION", "RunRecorder", "default_run_id", "software_versions"]
 
 #: Version of the layout of ``manifest.json``; increased when it changes.
 MANIFEST_VERSION = 2
@@ -479,6 +479,14 @@ def _check_declarations(
         duplicates = sorted({name for name in names if names.count(name) > 1})
         if duplicates:
             raise ValueError(f"Each {kind} can be recorded once; repeated: {duplicates}.")
+
+
+def software_versions() -> dict[str, Any]:
+    """Return the versions of gasp-sim, Python and the main libraries, and the platform.
+
+    They are written in every manifest (of a run, and of an experiment).
+    """
+    return _software()
 
 
 def _software() -> dict[str, Any]:

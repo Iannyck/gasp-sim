@@ -1,0 +1,30 @@
+# Experiment: the four speech models, crossed with three forms of courage, in the setting
+# of the article (ADR-0021, ADR-0022, ADR-0023).
+#
+# The grid varies the list of presets: the setting of the article followed by a speech
+# model. Each of the four cells runs four conditions: without the proxy, and with each form
+# of courage at equivalent weights (with the logistic probability, "climate" 0.2 and
+# "log_odds" 0.4 have the same effect; "fear" 0.4 lowers the fear of isolation instead).
+# 4 cells x 4 conditions x 100 seeds = 1 600 runs, paired by seed.
+#
+#   uv run gasp-sim experiment examples/experiments/speech_models.yaml --dry-run
+#   uv run gasp-sim experiment examples/experiments/speech_models.yaml
+#
+# These are the runs of the exploration of step 6.4b (ADR-0022).
+
+name: speech_models
+base: ../configs/article.yaml
+seeds: {first: 1, count: 100}
+
+conditions:
+  control: {proxy: none}
+  gasp_climate: {reactions: {courage: {type: climate, weight: 0.2}}}
+  gasp_log_odds: {reactions: {courage: {type: log_odds, weight: 0.4}}}
+  gasp_fear: {reactions: {courage: {type: fear, weight: 0.4}}}
+
+grid:
+  preset:
+    - [article, single_type]
+    - [article, two_stage]
+    - [article, independent_types]
+    - [article, intentions]

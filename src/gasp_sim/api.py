@@ -41,6 +41,15 @@ from gasp_sim.core.simulation import (
     SimulationFinishedError,
     StepCompleted,
 )
+from gasp_sim.experiment.batch import (
+    Experiment,
+    ExperimentError,
+    ExperimentResult,
+    RunOutcome,
+    check_experiment,
+    load_experiment,
+    run_experiment,
+)
 from gasp_sim.experiment.definition import ModelDefinition
 from gasp_sim.experiment.gasp import GASP
 from gasp_sim.experiment.single import RunFailedError, RunResult, run_single
@@ -123,6 +132,9 @@ __all__ = [
     "EventHandle",
     "EventQueue",
     "ExactHours",
+    "Experiment",
+    "ExperimentError",
+    "ExperimentResult",
     "Expression",
     "ExpressionPolicy",
     "ExpressionProbability",
@@ -156,6 +168,7 @@ __all__ = [
     "Reinforcement",
     "ReplacedWhole",
     "RunFailedError",
+    "RunOutcome",
     "RunRecorder",
     "RunResult",
     "RunSettings",
@@ -179,9 +192,12 @@ __all__ = [
     "UnknownNameError",
     "WorkRhythm",
     "bind_schema",
+    "check_experiment",
     "config_json_schema",
     "load_config",
+    "load_experiment",
     "merge",
     "parse_config",
+    "run_experiment",
     "run_single",
 ]

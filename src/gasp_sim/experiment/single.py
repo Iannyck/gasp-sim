@@ -4,7 +4,8 @@
 the length given in the configuration (``days`` or ``hours``), finishes it (its end phases
 report what is still in progress) and records it with a
 :class:`~gasp_sim.recording.recorder.RunRecorder`. The command line (``gasp-sim run``)
-uses it; batches of runs (step 7) and the user interface will use it too.
+uses it, and so do experiments (:mod:`gasp_sim.experiment.batch`); the user interface
+will too.
 """
 
 from __future__ import annotations

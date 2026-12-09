@@ -6,13 +6,17 @@ Commands:
   error and warning; ``--resolved`` prints every setting, defaults included.
 - ``gasp-sim run CONFIG [--output DIR] [--run-id ID]`` runs the model and records the run
   in a new directory inside ``DIR`` (``results`` by default).
+- ``gasp-sim experiment EXPERIMENT [--output DIR] [--jobs N] [--resume DIR] [--dry-run]``
+  runs every run of an experiment file (conditions, grid, seeds; ADR-0023) and records
+  them in a new directory inside ``DIR``.
 
-Exit status: 0 on success; 1 if the configuration is invalid or the run fails; 2 if the
-command itself is mistyped. Commands for batches, figures and the user interface (``sweep``,
-``plot``, ``ui``) will be added in later steps.
+Exit status: 0 on success; 1 if a configuration is invalid, a run fails or a run of an
+experiment fails; 2 if the command itself is mistyped. Commands for figures and the user
+interface (``plot``, ``ui``) will be added in later steps.
 
 The commands only read their arguments and print results; the work is done by the
-experiment layer (:func:`gasp_sim.experiment.single.run_single`).
+experiment layer (:func:`gasp_sim.experiment.single.run_single`,
+:func:`gasp_sim.experiment.batch.run_experiment`).
 """
 
 from __future__ import annotations
@@ -25,6 +29,14 @@ import typer
 
 from gasp_sim import __version__
 from gasp_sim.config.loader import ConfigError, LoadedConfig
+from gasp_sim.experiment.batch import (
+    ExperimentError,
+    RunOutcome,
+    check_experiment,
+    default_jobs,
+    load_experiment,
+    run_experiment,
+)
 from gasp_sim.experiment.definition import ModelDefinition
 from gasp_sim.experiment.gasp import GASP
 from gasp_sim.experiment.single import RunFailedError, run_single
@@ -115,6 +127,88 @@ def make_app(model: Callable[[], ModelDefinition[Any]] = default_model) -> typer
         for column, value in result.headline:
             typer.echo(f"  {column}: {format_value(value) if value is not None else '(none)'}")
 
+    @application.command()
+    def experiment(
+        file: Annotated[Path, typer.Argument(help="Experiment file (YAML).")],
+        output: Annotated[
+            Path,
+            typer.Option(
+                "--output",
+                help="Directory in which a new directory is created for the experiment.",
+            ),
+        ] = DEFAULT_OUTPUT,
+        jobs: Annotated[
+            int | None,
+            typer.Option(
+                "--jobs",
+                min=1,
+                help="Number of processes (default: the available processors but one).",
+            ),
+        ] = None,
+        resume: Annotated[
+            Path | None,
+            typer.Option(
+                "--resume",
+                help=(
+                    "Directory of an interrupted run of this experiment, to complete instead "
+                    "of starting a new one."
+                ),
+            ),
+        ] = None,
+        dry_run: Annotated[
+            bool,
+            typer.Option("--dry-run", help="Check every configuration and show the plan only."),
+        ] = False,
+    ) -> None:
+        """Run an experiment: conditions, grid and seeds around a configuration file."""
+        definition = model()
+        try:
+            loaded = load_experiment(file)
+            warnings = check_experiment(definition, loaded)
+        except ExperimentError as error:
+            _fail(str(error))
+        for warning in warnings:
+            typer.echo(f"warning: {warning}", err=True)
+        plan = loaded.runs()
+        settings = loaded.settings
+        processes = jobs if jobs is not None else default_jobs()
+        typer.echo(
+            f"{file}: {len(plan)} runs = {_plural(len(loaded.cells), 'cell')} x "
+            f"{_plural(len(settings.conditions), 'condition')} x "
+            f"{_plural(len(loaded.seeds), 'seed')}"
+        )
+        if loaded.base_seed is not None:
+            typer.echo(
+                f"note: seed {loaded.base_seed} of {loaded.base_path.name} is replaced by the "
+                "seeds of the experiment"
+            )
+        if dry_run:
+            typer.echo("valid experiment; nothing was run (--dry-run).")
+            return
+        counter = iter(range(1, len(plan) + 1))
+
+        def report(outcome: RunOutcome) -> None:
+            state = "already completed" if outcome.previous else outcome.status
+            line = f"[{next(counter)}/{len(plan)}] {outcome.run.run_id}: {state}"
+            if outcome.error is not None:
+                line += f" ({outcome.error})"
+            typer.echo(line, err=outcome.status == "failed")
+
+        typer.echo(f"processes: {processes}")
+        try:
+            result = run_experiment(
+                definition, loaded, output, jobs=processes, resume=resume, on_run=report
+            )
+        except ExperimentError as error:
+            _fail(str(error))
+        typer.echo(f"results: {result.path}")
+        typer.echo(
+            f"  runs: {len(result.outcomes) - result.failed} completed "
+            f"({result.previous} before resuming), {result.failed} failed"
+        )
+        if result.failed:
+            raise typer.Exit(code=1)
+
     return application
 
 
@@ -134,6 +228,10 @@ def _load(definition: ModelDefinition[Any], config: Path) -> LoadedConfig[Any]:
     for warning in loaded.warnings:
         typer.echo(f"warning: {warning}", err=True)
     return loaded
+
+
+def _plural(count: int, word: str) -> str:
+    return f"{count} {word}{'' if count == 1 else 's'}"
 
 
 def _fail(message: str) -> NoReturn:

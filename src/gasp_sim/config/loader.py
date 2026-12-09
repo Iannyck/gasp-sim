@@ -11,7 +11,9 @@ its location in the file and the rule it breaks:
 3. **Presets**: if the file names a ``preset:`` (a name, or a list of names applied in
    order), the values of the file are merged over those of the presets (:func:`merge`).
    A field marked ``ReplacedWhole`` (the message types of the GASP model) is replaced as a
-   whole by a later preset or by the file (ADR-0021).
+   whole by a later preset or by the file (ADR-0021). **Overrides** given by the caller
+   (the conditions and the grid of an experiment, ADR-0023) are then merged over the file,
+   in order, as if they had been written in it.
 4. **Validation** against the schema bound to the registry: unknown settings, missing
    settings, wrong types and values out of bounds; no silent conversion.
 5. **Durations** in hours are checked against the time grid: a duration that must be a
@@ -65,6 +67,7 @@ __all__ = [
     "load_config",
     "merge",
     "parse_config",
+    "read_yaml",
 ]
 
 type Location = tuple[str | int, ...]
@@ -175,7 +178,11 @@ class LoadedConfig[S: RunSettings]:
 
 
 def load_config[S: RunSettings](
-    path: str | Path, schema: type[S], registry: Registry
+    path: str | Path,
+    schema: type[S],
+    registry: Registry,
+    *,
+    overrides: Sequence[Mapping[str, Any]] = (),
 ) -> LoadedConfig[S]:
     """Load and validate a YAML configuration file.
 
@@ -188,6 +195,11 @@ def load_config[S: RunSettings](
     registry : Registry
         Components and presets available; it is not modified (plugins are loaded into a
         copy, available as :attr:`LoadedConfig.registry`).
+    overrides : sequence of mappings, optional
+        Settings merged over those of the file, in order, as if they had been written in
+        it: short forms, presets and blocks replaced as a whole work as in the file. A
+        ``preset`` in an override replaces the one of the file. An override cannot change
+        ``plugins``.
 
     Returns
     -------
@@ -207,7 +219,9 @@ def load_config[S: RunSettings](
         raise ConfigError(
             str(file), [ConfigIssue((), f"cannot read the file ({error.strerror})")]
         ) from None
-    return parse_config(text, schema, registry, origin=str(file), base_dir=file.parent)
+    return parse_config(
+        text, schema, registry, origin=str(file), base_dir=file.parent, overrides=overrides
+    )
 
 
 def parse_config[S: RunSettings](
@@ -217,6 +231,7 @@ def parse_config[S: RunSettings](
     *,
     origin: str = "<text>",
     base_dir: Path | None = None,
+    overrides: Sequence[Mapping[str, Any]] = (),
 ) -> LoadedConfig[S]:
     """Validate a configuration given as YAML text.
 
@@ -224,6 +239,14 @@ def parse_config[S: RunSettings](
     ``base_dir`` is the directory of local plugin files.
     """
     raw = _read_yaml(text, origin)
+    layers = [_normalise(layer) for layer in overrides]
+    if any("plugins" in layer for layer in layers):
+        raise ConfigError(origin, [ConfigIssue(("plugins",), "cannot be changed by an override")])
+    for layer in layers:
+        if "preset" in layer:
+            # The presets are chosen before anything is merged: an override that names
+            # presets replaces those of the file.
+            raw = {**raw, "preset": layer["preset"]}
     registry = _load_plugins(raw, registry, origin, base_dir)
     bound = bind_schema(schema, registry)
     whole = _whole_paths(bound.model)
@@ -232,6 +255,10 @@ def parse_config[S: RunSettings](
     raw = _expand_short_forms(raw, bound, short, base=preset, whole=whole)
     if preset is not None:
         raw = _merge_over(preset, raw, whole)
+    for layer in layers:
+        values = {key: value for key, value in layer.items() if key != "preset"}
+        expanded = _expand_short_forms(values, bound, short, base=raw, whole=whole)
+        raw = _merge_over(raw, expanded, whole)
     try:
         config = bound.model.model_validate(raw)
     except ValidationError as error:
@@ -378,6 +405,20 @@ def _construct_sequence(loader: _StrictLoader, node: yaml.SequenceNode) -> tuple
 
 _StrictLoader.add_constructor("tag:yaml.org,2002:map", _construct_mapping)
 _StrictLoader.add_constructor("tag:yaml.org,2002:seq", _construct_sequence)
+
+
+def read_yaml(text: str, origin: str) -> dict[str, Any]:
+    """Read YAML text strictly, as configuration files are read.
+
+    A setting written twice is an error, setting names must be text, dates are kept as
+    text and lists are read as tuples. ``origin`` names the text in messages.
+
+    Raises
+    ------
+    ConfigError
+        If the text is not valid YAML, or is not a group of settings.
+    """
+    return _read_yaml(text, origin)
 
 
 def _read_yaml(text: str, origin: str) -> dict[str, Any]:

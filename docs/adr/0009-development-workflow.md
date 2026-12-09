@@ -1,6 +1,7 @@
 # ADR-0009: Dependency management, quality tooling and delivery workflow
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-0023 (tests also on macOS, Unix line endings on
+  every system)
 - **Date:** 2026-11-04
 - **Related:** dev-conventions §2–§4, §6, §9; ADR-0008
 
