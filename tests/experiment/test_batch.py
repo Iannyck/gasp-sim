@@ -415,7 +415,14 @@ def test_invalid_cases_stop_the_experiment_before_anything_is_written(tmp_path: 
 def test_the_number_of_processes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValueError, match="at least 1, got 0"):
         run_experiment(TOY, load(tmp_path, SIMPLE), tmp_path / "out", jobs=0)
-    monkeypatch.setattr(batch.os, "process_cpu_count", lambda: 8)
+    # raising=False: os.process_cpu_count only exists since Python 3.13.
+    monkeypatch.setattr(batch.os, "process_cpu_count", lambda: 8, raising=False)
     assert default_jobs() == 7
-    monkeypatch.setattr(batch.os, "process_cpu_count", lambda: None)
+    monkeypatch.setattr(batch.os, "process_cpu_count", lambda: None, raising=False)
     assert default_jobs() == 1
+
+
+def test_the_number_of_processes_on_python_3_12(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delattr(batch.os, "process_cpu_count", raising=False)
+    monkeypatch.setattr(batch.os, "cpu_count", lambda: 4)
+    assert default_jobs() == 3

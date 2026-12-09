@@ -58,7 +58,6 @@ import multiprocessing
 import os
 import pickle
 import re
-import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -556,14 +555,13 @@ class ExperimentResult:
 def default_jobs() -> int:
     """Return the default number of processes: the available processors but one, at least 1.
 
-    The processors available to this program are counted (``os.process_cpu_count`` since
-    Python 3.13), not all those of the machine.
+    The processors available to this program are counted (``os.process_cpu_count``, new in
+    Python 3.13), not all those of the machine; Python 3.12 counts those of the machine
+    (``os.cpu_count``). The function is looked up rather than chosen by version, so that the
+    same line runs, and is covered, on every version.
     """
-    if sys.version_info >= (3, 13):
-        available = os.process_cpu_count()
-    else:  # pragma: no cover - Python 3.12
-        available = os.cpu_count()
-    return max(1, (available or 1) - 1)
+    count: Callable[[], int | None] = getattr(os, "process_cpu_count", os.cpu_count)
+    return max(1, (count() or 1) - 1)
 
 
 @dataclass(frozen=True, slots=True)
