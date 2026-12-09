@@ -19,6 +19,9 @@ the agents (formula 2).
 
 The columns about the proxy are empty without proxy (control condition), so that the
 files of both conditions have the same columns and can be compared side by side.
+
+The *metrics* compared between the conditions of an experiment (ADR-0024) are declared in
+:data:`METRICS`.
 """
 
 from __future__ import annotations
@@ -28,6 +31,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from gasp_sim.analysis.metrics import Gini, Metric, PeriodMean, Ratio, WeightedMean
 from gasp_sim.config.base import RESERVED_COMPONENT_KEY
 from gasp_sim.config.loader import ConfigError, ConfigIssue, LoadedConfig
 from gasp_sim.core.clock import DurationRoundingWarning
@@ -406,6 +410,15 @@ class ParticipationRow:
             "unit": "1",
         }
     )
+    climate_updates: int = field(
+        metadata={
+            "description": (
+                "Updates of the climate of the team during the period, over which the mean "
+                "participation is taken; the weight of the period when periods are averaged."
+            ),
+            "unit": "update",
+        }
+    )
 
 
 class ParticipationSummary:
@@ -492,6 +505,7 @@ class ParticipationSummary:
             mean_extraversion=_mean(self._extraversion),
             mean_agreeableness=_mean(self._agreeableness),
             mean_neuroticism=_mean(self._neuroticism),
+            climate_updates=len(self._participations),
         )
         self._reset()
 
@@ -834,6 +848,83 @@ def _build(loaded: LoadedConfig[Any]) -> Simulation:
     return build_model(loaded).simulation
 
 
+#: Metrics of the GASP model compared between the conditions of an experiment (ADR-0024).
+#: The four first are computed per time window and can exclude a warm-up; the others are
+#: computed over the whole run.
+METRICS: tuple[Metric, ...] = (
+    PeriodMean(
+        "participation",
+        "Mean participation: members who wrote during the participation window divided by "
+        "the size of the team, averaged over the updates of the climate (the measure of "
+        "the article in its setting).",
+        column="mean_participation",
+        weight="climate_updates",
+        proportion=True,
+    ),
+    PeriodMean(
+        "speech_per_consultation",
+        "Share of the consultations at which the member spoke (speech per opportunity).",
+        column="speech_per_consultation",
+        weight="consultations",
+        proportion=True,
+    ),
+    PeriodMean(
+        "messages_per_member",
+        "Messages written, divided by the size of the team.",
+        column="messages_per_agent",
+        weight=None,
+    ),
+    PeriodMean(
+        "perceived_climate",
+        "Mean of the climate perceived at the consultations.",
+        column="mean_perceived_climate",
+        weight="consultations",
+    ),
+    WeightedMean(
+        "mean_risk_of_messages",
+        "Mean social risk of the messages expressed (each message counts once): whether "
+        "members say riskier things, read beside the number of messages. A measure built "
+        "for this project.",
+        summary="types",
+        value="social_risk",
+        weight="expressed",
+    ),
+    Ratio(
+        "expression_rate",
+        "Intentions expressed divided by the decisions where they were pending (expression "
+        "per opportunity), per message type.",
+        summary="types",
+        numerator=("expressed",),
+        denominator=("decisions",),
+        group="message_type",
+        position="social_risk",
+    ),
+    Ratio(
+        "silence_share",
+        "Intentions not expressed (expired or replaced) divided by the intentions ended, "
+        "per message type.",
+        summary="types",
+        numerator=("expired", "replaced"),
+        denominator=("expressed", "expired", "replaced"),
+        group="message_type",
+        position="social_risk",
+    ),
+    Gini(
+        "speech_gini",
+        "Gini coefficient of the messages written by the members (inequality of speech).",
+        summary="agent_run",
+        column="messages",
+    ),
+    Gini(
+        "speech_gini_per_consultation",
+        "Gini coefficient of the speech per consultation of the members (inequality of "
+        "speech per opportunity, which does not depend on how often members consult).",
+        summary="agent_run",
+        column="speech_per_consultation",
+    ),
+)
+
+
 #: The GASP model, as run by ``gasp-sim run``.
 GASP: ModelDefinition[GaspConfig] = ModelDefinition(
     name="GASP",
@@ -849,4 +940,6 @@ GASP: ModelDefinition[GaspConfig] = ModelDefinition(
         ("run", "mean_participation"),
     ),
     checks=check_config,
+    metrics=METRICS,
+    primary_metric="participation",
 )

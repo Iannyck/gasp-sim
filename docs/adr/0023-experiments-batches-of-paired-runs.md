@@ -1,6 +1,6 @@
 # ADR-0023: Experiments: batches of paired runs
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-0024 (section `analysis` of the experiment file)
 - **Date:** 2026-12-09
 - **Amends:** ADR-0014 (overrides merged over a configuration file), ADR-0015 (layout of
   the outputs of an experiment), ADR-0016 (command `gasp-sim experiment`; overrides in

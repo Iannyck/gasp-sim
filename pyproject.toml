@@ -35,9 +35,13 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
+    # Figures of the analysis (ADR-0024).
+    "matplotlib>=3.11,<4",
     "numpy>=2.0,<3",
     "pydantic>=2.13,<3",
     "pyyaml>=6.0.3,<7",
+    # Student intervals of the analysis (ADR-0024).
+    "scipy>=1.18,<2",
     "typer>=0.15,<1",
 ]
 
@@ -109,6 +113,11 @@ files = ["src", "examples"]
 strict = true
 warn_unreachable = true
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+# scipy ships no type information; the analysis only calls scipy.special.stdtrit.
+module = ["scipy", "scipy.*"]
+ignore_missing_imports = true
 
 [tool.pydantic-mypy]
 init_forbid_extra = true
@@ -220,3 +229,40 @@ name = "The recording does not depend on experiments, analysis or visualisation"
 type = "forbidden"
 source_modules = ["gasp_sim.recording"]
 forbidden_modules = ["gasp_sim.experiment", "gasp_sim.analysis", "gasp_sim.viz"]
+
+[[tool.importlinter.contracts]]
+name = "The analysis does not depend on experiments or figures (figures depend on it)"
+type = "forbidden"
+source_modules = ["gasp_sim.analysis"]
+forbidden_modules = ["gasp_sim.experiment", "gasp_sim.viz"]
+
+[[tool.importlinter.contracts]]
+name = "The figures do not depend on experiments"
+type = "forbidden"
+source_modules = ["gasp_sim.viz"]
+forbidden_modules = ["gasp_sim.experiment"]
+
+[[tool.importlinter.contracts]]
+name = "Only the figures use matplotlib"
+type = "forbidden"
+source_modules = [
+    "gasp_sim.core",
+    "gasp_sim.model",
+    "gasp_sim.registry",
+    "gasp_sim.config",
+    "gasp_sim.recording",
+    "gasp_sim.analysis",
+]
+forbidden_modules = ["matplotlib"]
+
+[[tool.importlinter.contracts]]
+name = "Only the analysis uses scipy"
+type = "forbidden"
+source_modules = [
+    "gasp_sim.core",
+    "gasp_sim.model",
+    "gasp_sim.registry",
+    "gasp_sim.config",
+    "gasp_sim.recording",
+]
+forbidden_modules = ["scipy"]

@@ -9,6 +9,7 @@ model:
 - how to build a simulation from a loaded configuration;
 - the observation tables and summaries to record (ADR-0015);
 - which values of the run summaries to show when a run ends (the *headline*);
+- the metrics compared between the conditions of an experiment (ADR-0024);
 - further checks of a loaded configuration that only the model can make, reported as
   warnings.
 
@@ -19,11 +20,13 @@ layer, so its definition lives outside it, in the experiment layer.
 from __future__ import annotations
 
 import dataclasses
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from gasp_sim.analysis.metrics import Metric, PeriodMean, RunValue
 from gasp_sim.config.loader import ConfigIssue, LoadedConfig, load_config, parse_config
 from gasp_sim.config.schema import RunSettings
 from gasp_sim.core.simulation import Simulation
@@ -64,11 +67,19 @@ class ModelDefinition[S: RunSettings]:
         settings that are valid one by one but make little sense together. It raises
         :class:`~gasp_sim.config.loader.ConfigError` for settings that are valid one by one
         but cannot work together.
+    metrics : tuple of Metric
+        Metrics compared between the conditions of an experiment (ADR-0024). Without
+        metrics, every headline value is one.
+    primary_metric : str or None
+        Metric of the curves and distributions drawn first; by default the first metric.
 
     Raises
     ------
     ValueError
-        If a headline value does not name a column of a summary of the whole run.
+        If a headline value does not name a column of a summary of the whole run, or a
+        metric is invalid: its name is not unique or not made of lowercase letters, digits
+        and ``_``, it reads a summary the model does not have, or the primary metric is
+        not one of the metrics.
     """
 
     name: str
@@ -80,9 +91,11 @@ class ModelDefinition[S: RunSettings]:
     summaries: tuple[SummaryTable, ...] = ()
     headline: tuple[tuple[str, str], ...] = ()
     checks: Callable[[LoadedConfig[S]], Sequence[ConfigIssue]] | None = None
+    metrics: tuple[Metric, ...] = ()
+    primary_metric: str | None = None
 
     def __post_init__(self) -> None:
-        """Check that every headline value names a column of a run summary."""
+        """Check the headline values and the metrics against the summaries."""
         columns = {
             summary.name: {column.name for column in summary.columns}
             for summary in self.summaries
@@ -94,6 +107,49 @@ class ModelDefinition[S: RunSettings]:
                     f"Headline value {table}.{column} of model {self.name!r} is not a column "
                     "of a summary of the whole run."
                 )
+        self._check_metrics()
+
+    def _check_metrics(self) -> None:
+        per = {summary.name: summary.per for summary in self.summaries}
+        names: set[str] = set()
+        for metric in self.metrics:
+            where = f"Metric {metric.name!r} of model {self.name!r}"
+            if re.fullmatch(r"[a-z][a-z0-9_]*", metric.name) is None:
+                raise ValueError(f"{where}: a name is made of lowercase letters, digits and _.")
+            if metric.name in names:
+                raise ValueError(f"{where} is declared twice.")
+            names.add(metric.name)
+            for summary in metric.summaries:
+                if summary not in per:
+                    raise ValueError(f"{where} reads summary {summary!r}, which is not recorded.")
+            if isinstance(metric, PeriodMean) and (
+                per[metric.windows] != "window" or per[metric.run] != "run"
+            ):
+                raise ValueError(
+                    f"{where}: {metric.windows!r} must be a summary per window and "
+                    f"{metric.run!r} a summary of the whole run."
+                )
+        if self.primary_metric is not None and self.primary_metric not in names:
+            raise ValueError(
+                f"Primary metric {self.primary_metric!r} of model {self.name!r} is not one of "
+                "its metrics."
+            )
+
+    def analysis_metrics(self) -> tuple[Metric, ...]:
+        """Return the metrics of the analysis: those declared, or else the headline values."""
+        if self.metrics:
+            return self.metrics
+        return tuple(
+            RunValue(column, f"Column {column} of summary {table}.", table, column)
+            for table, column in self.headline
+        )
+
+    def primary(self) -> str | None:
+        """Return the name of the primary metric, or ``None`` without metric."""
+        if self.primary_metric is not None:
+            return self.primary_metric
+        metrics = self.analysis_metrics()
+        return metrics[0].name if metrics else None
 
     def new_registry(self) -> Registry:
         """Return a registry with the built-in components and the installed plugins.

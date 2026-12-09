@@ -1,6 +1,6 @@
 # ADR-0008: Tooling (package name, licence, configuration, extensions, CLI, documentation, outputs)
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-0024 (scipy and matplotlib become dependencies)
 - **Date:** 2026-11-04
 - **Related:** dev-conventions §2, §5, §7, §9; ADR-0001
 

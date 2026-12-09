@@ -1,0 +1,184 @@
+"""Metrics of the analysis: values of one run from its summaries (ADR-0024)."""
+
+from typing import Any
+
+import pytest
+
+from gasp_sim.analysis.metrics import (
+    SINGLE,
+    CurveMetric,
+    Gini,
+    MetricError,
+    PeriodMean,
+    PositionedMetric,
+    Ratio,
+    RunTables,
+    RunValue,
+    WarmupError,
+    WeightedMean,
+)
+
+
+def window(index: int, start: int, value: float | None, updates: int, **extra: Any) -> dict:
+    return {"window": index, "start_tick": start, "part": value, "updates": updates, **extra}
+
+
+RUN = RunTables(
+    {
+        "windows": [
+            window(0, 0, 0.2, 2, messages=1.0),
+            window(1, 6, 0.5, 4, messages=2.0),
+            window(2, 12, None, 0, messages=0.0),
+            window(3, 18, 0.8, 2, messages=None),
+        ],
+        "run": [{"part": 0.5, "messages": 3.0}],
+        "types": [
+            {"type": "a", "risk": 1.0, "said": 2, "kept": 6, "lost": 2},
+            {"type": "b", "risk": 0.0, "said": 6, "kept": 2, "lost": None},
+            {"type": "c", "risk": None, "said": 0, "kept": 0, "lost": 0},
+        ],
+        "members": [{"spoke": 4}, {"spoke": 0}, {"spoke": None}],
+    }
+)
+
+PART = PeriodMean("part", "Participation.", column="part", weight="updates", proportion=True)
+MESSAGES = PeriodMean("messages", "Messages.", column="messages", weight=None)
+
+
+def test_a_period_mean_without_warmup_is_the_value_of_the_whole_run() -> None:
+    assert PART.values(RUN, 0) == {SINGLE: 0.5}
+    assert MESSAGES.values(RUN, 0) == {SINGLE: 3.0}
+    assert PART.summaries == ("windows", "run")
+    assert PART.per_window and PART.proportion
+
+
+def test_a_period_mean_with_warmup_weights_the_windows() -> None:
+    # Windows from tick 6: (0.5 x 4 + 0.8 x 2) / 6; the empty window has no weight.
+    assert PART.values(RUN, 6)[SINGLE] == pytest.approx((0.5 * 4 + 0.8 * 2) / 6)
+    # Without weight, windows are added up; an empty cell counts 0.
+    assert MESSAGES.values(RUN, 6) == {SINGLE: 2.0}
+    # Only the empty window and one with no weight left: no value.
+    assert PeriodMean("p", "", column="part", weight="updates").values(
+        RunTables({"windows": [window(0, 0, None, 0), window(1, 6, 0.3, 0)]}), 6
+    ) == {SINGLE: None}
+
+
+def test_a_period_mean_without_window_after_the_warmup_has_no_value() -> None:
+    tables = RunTables({"windows": [window(0, 0, 0.1, 1, messages=1.0)]})
+    with pytest.raises(MetricError, match="does not end where a time window"):
+        MESSAGES.values(tables, 3)
+
+
+def test_a_warmup_must_end_where_a_window_starts() -> None:
+    with pytest.raises(
+        WarmupError, match=r"\(4 ticks\) does not end .*\(ticks 0, 6, 12, 18\)"
+    ) as error:
+        PART.values(RUN, 4)
+    assert error.value.starts == (0, 6, 12, 18)
+    many = RunTables({"windows": [window(index, 6 * index, 0.1, 1) for index in range(7)]})
+    with pytest.raises(WarmupError, match=r"\(ticks 0, 6, 12, 18, 24, \.\.\.\)"):
+        PART.values(many, 4)
+
+
+def test_old_summaries_are_reported_before_a_misaligned_warmup() -> None:
+    windows = [
+        {"window": 0, "start_tick": 0, "part": 0.5},
+        {"window": 1, "start_tick": 96, "part": 0.4},
+    ]
+    with pytest.raises(MetricError, match="earlier version of gasp-sim"):
+        PART.values(RunTables({"windows": windows}), 18)
+
+
+def test_a_warmup_needs_the_weights_of_the_windows() -> None:
+    windows = [
+        {"window": 0, "start_tick": 0, "part": 0.5},
+        {"window": 1, "start_tick": 6, "part": 0.4},
+    ]
+    with pytest.raises(MetricError, match=r"no column 'updates'.*earlier version"):
+        PART.values(RunTables({"windows": windows}), 6)
+
+
+def test_the_summary_of_the_run_must_have_one_row() -> None:
+    with pytest.raises(MetricError, match="summary 'run': 0 rows, expected 1"):
+        PART.values(RunTables({}), 0)
+
+
+def test_the_curve_gives_every_window() -> None:
+    assert isinstance(PART, CurveMetric)
+    assert PART.curve(RUN) == [(0, 0, 0.2), (1, 6, 0.5), (2, 12, None), (3, 18, 0.8)]
+
+
+@pytest.mark.parametrize(
+    ("row", "message"),
+    [
+        ({"start_tick": 0, "part": "x"}, "column 'part' holds 'x', not a number"),
+        ({"start_tick": 0, "part": True}, "column 'part' holds True, not a number"),
+        ({"part": 0.1}, "no column 'start_tick'"),
+        ({"start_tick": None, "part": 0.1, "window": 0}, "column 'start_tick' is empty"),
+    ],
+)
+def test_bad_cells_are_reported(row: dict, message: str) -> None:
+    with pytest.raises(MetricError, match=message):
+        PART.curve(RunTables({"windows": [{"window": 0, **row}]}))
+
+
+def test_a_run_value() -> None:
+    metric = RunValue("messages", "Messages.", "run", "messages")
+    assert metric.values(RUN, 99) == {SINGLE: 3.0}
+    assert metric.summaries == ("run",)
+    assert not metric.per_window and not metric.proportion
+    with pytest.raises(MetricError, match="summary 'run': 2 rows, expected 1"):
+        metric.values(RunTables({"run": [{}, {}]}), 0)
+
+
+def test_a_ratio_per_group() -> None:
+    metric = Ratio(
+        "rate", "Rate.", "types", ("said",), ("said", "kept"), group="type", position="risk"
+    )
+    assert metric.values(RUN, 0) == {"a": 0.25, "b": 0.75, "c": None}
+    assert metric.summaries == ("types",)
+    assert metric.proportion and not metric.per_window
+    assert isinstance(metric, PositionedMetric)
+    # A group without position (empty cell) is left out.
+    assert metric.positions(RUN) == {"a": 1.0, "b": 0.0}
+
+
+def test_a_ratio_of_the_whole_run() -> None:
+    metric = Ratio("silence", "Silence.", "types", ("kept", "lost"), ("said", "kept", "lost"))
+    assert metric.values(RUN, 0) == {SINGLE: 10 / 18}
+    assert metric.positions(RUN) == {}
+
+
+def test_a_ratio_needs_its_group_column() -> None:
+    metric = Ratio("rate", "Rate.", "types", ("said",), ("kept",), group="missing")
+    with pytest.raises(MetricError, match="no column 'missing'"):
+        metric.values(RUN, 0)
+    with pytest.raises(MetricError, match="no column 'missing'"):
+        Ratio("r", "", "types", ("said",), ("kept",), group="missing", position="risk").positions(
+            RUN
+        )
+
+
+def test_a_group_with_an_empty_name() -> None:
+    metric = Ratio("rate", "Rate.", "t", ("n",), ("d",), group="g")
+    assert metric.values(RunTables({"t": [{"g": None, "n": 1, "d": 2}]}), 0) == {"": 0.5}
+
+
+def test_a_weighted_mean() -> None:
+    metric = WeightedMean("risk", "Risk.", "types", value="risk", weight="said")
+    # (1.0 x 2 + 0.0 x 6) / 8; type c has no value and no weight.
+    assert metric.values(RUN, 0) == {SINGLE: 0.25}
+    assert metric.summaries == ("types",)
+    assert metric.values(RunTables({"types": [{"risk": 1.0, "said": 0}]}), 0) == {SINGLE: None}
+
+
+def test_a_gini_coefficient() -> None:
+    metric = Gini("gini", "Inequality.", "members", "spoke")
+    # Values 4 and 0 (the empty cell is left out): 0.5.
+    assert metric.values(RUN, 0) == {SINGLE: 0.5}
+    assert metric.summaries == ("members",)
+    assert not metric.proportion and not metric.per_window
+
+
+def test_a_missing_summary_has_no_rows() -> None:
+    assert RunTables({}).table("anything") == ()

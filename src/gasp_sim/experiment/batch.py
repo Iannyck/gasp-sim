@@ -12,6 +12,7 @@ vary around it::
     grid:                             # optional: every combination of these values
       reactions.courage.weight: [0.1, 0.2, 0.4]
     recording: {level: summary}       # optional; summary by default
+    analysis: {baseline: control}     # optional; how gasp-sim analyze compares (ADR-0024)
 
 Every run of the experiment uses the base, then the values of its *cell* of the grid,
 then those of its *condition*, merged as if they had been written in the base file (short
@@ -70,6 +71,7 @@ from typing import Any, Literal
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
 
+from gasp_sim.analysis.settings import AnalysisSettings
 from gasp_sim.config.base import ConfigSection
 from gasp_sim.config.loader import ConfigError, read_yaml
 from gasp_sim.experiment.definition import ModelDefinition
@@ -159,6 +161,13 @@ class ExperimentSettings(ConfigSection):
         default_factory=dict,
         description="Recording settings of every run; the level is 'summary' by default.",
     )
+    analysis: AnalysisSettings = Field(
+        default_factory=AnalysisSettings,
+        description=(
+            "How the experiment is analysed (gasp-sim analyze): baseline, warm-up, figures; "
+            "declared before the runs."
+        ),
+    )
 
     @field_validator("seeds")
     @classmethod
@@ -224,6 +233,12 @@ class ExperimentSettings(ConfigSection):
                             f"condition {name!r} sets {leaf!r}, which the grid varies "
                             f"({path!r}): set it in one place only"
                         )
+        baseline = self.analysis.baseline
+        if baseline is not None and baseline not in self.conditions:
+            raise ValueError(
+                f"analysis: the baseline {baseline!r} is not a condition "
+                f"({', '.join(self.conditions)})"
+            )
         return self
 
     def seed_list(self) -> tuple[int, ...]:

@@ -8,11 +8,13 @@
 #
 #   uv run gasp-sim experiment examples/experiments/proxy_vs_control.yaml --dry-run
 #   uv run gasp-sim experiment examples/experiments/proxy_vs_control.yaml
+#   uv run gasp-sim analyze results/proxy_vs_control-<date>-<time>
 #
 # Results: a new directory in results/, with runs.csv (one row per run: condition, seed,
 # status and the main values) and summary/run.csv (every value of every run; join the two
 # files on run_id). The mean participation was 0.307 without the proxy and 0.390 with it
-# when these runs were explored (step 6.2).
+# when these runs were explored (step 6.2). gasp-sim analyze compares the two conditions
+# run by run and draws the figures (ADR-0024).
 
 name: proxy_vs_control
 base: ../configs/article.yaml
@@ -21,3 +23,10 @@ seeds: {first: 1, count: 100}
 conditions:
   control: {proxy: none}   # no affective proxy
   gasp: {}                 # the base as it is: GASP with the settings of the preset
+
+# Time windows of 30 minutes, one per cycle of consultations: the curves of the analysis
+# then have one point per cycle. The runs themselves do not change.
+recording: {window_hours: 0.5}
+
+analysis:
+  baseline: control

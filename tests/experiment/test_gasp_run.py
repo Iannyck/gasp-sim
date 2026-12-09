@@ -94,6 +94,9 @@ def test_article_run_is_recorded(tmp_path: Path) -> None:
     windows = rows(path / "summary" / "windows.csv")
     assert [row["complete"] for row in windows] == ["true"] * 6 + ["false"]
     assert sum(int(row["messages"]) for row in windows) == len(messages)
+    # The climate is updated after every cycle of consultations: 16 per day of 8 hours.
+    assert [int(row["climate_updates"]) for row in windows] == [16] * 6 + [4]
+    assert int(run["climate_updates"]) == len(climate) == 100
     agent_run = rows(path / "summary" / "agent_run.csv")
     assert [row["agent"] for row in agent_run] == [str(agent) for agent in range(8)]
     assert sum(int(row["messages"]) for row in agent_run) == len(messages)
@@ -140,6 +143,7 @@ def test_participation_summary() -> None:
         None,
         None,
         None,
+        0,
     )
     summary.observe(
         Consulted(6, 0, 0, 0, None, 0.4, None, None, None, 0.4, 0.5, True, 1, 1, None, 0.5)
@@ -170,6 +174,7 @@ def test_participation_summary() -> None:
         mean_extraversion=None,
         mean_agreeableness=None,
         mean_neuroticism=None,
+        climate_updates=2,
     )
     # The climate at the end of a period without update is the last one seen.
     assert next(iter(summary.rows(Period(2, 18, 24)))).climate_at_end == 0.55
