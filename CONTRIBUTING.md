@@ -40,6 +40,10 @@ uv run sphinx-build -W -b html docs docs/_build/html   # documentation
 Property-based tests use Hypothesis. Locally they explore new examples on each run; in
 continuous integration they are deterministic (`HYPOTHESIS_PROFILE=ci`).
 
+Continuous integration runs the tests on Linux with Python 3.12 to 3.15, and on macOS
+with Python 3.14; the other checks run on Linux only, as they do not depend on the
+operating system. Windows is not tested yet.
+
 ## Conventions
 
 - **Python ≥ 3.12** (development on 3.14), type annotations everywhere, NumPy-style

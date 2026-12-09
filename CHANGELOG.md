@@ -9,6 +9,27 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Experiments (ADR-0023): an experiment file runs paired runs around a configuration
+  file, with conditions, a grid of settings (dotted paths such as
+  `reactions.courage.weight`) and seeds (`{first, count}` or a list), the same in every
+  condition and cell. Command `gasp-sim experiment FILE [--output DIR] [--jobs N]
+  [--resume DIR] [--dry-run]`; API `load_experiment`, `check_experiment`,
+  `run_experiment`. Every case is checked before anything runs; runs are executed in
+  processes started with `spawn` (by default the available processors but one); files are
+  identical whatever the number of processes. Outputs: `runs.csv`, the summaries of every
+  run concatenated in `summary/`, each run in `runs/`, a manifest; `summary` level by
+  default. A failed run does not stop the others; an interrupted experiment is resumed.
+- Examples `examples/experiments/proxy_vs_control.yaml` and `speech_models.yaml`, the runs
+  of the explorations of steps 6.2 and 6.4b.
+- Configuration overrides: `load_config`, `parse_config`, `ModelDefinition.load` and
+  `ModelDefinition.parse` take settings merged over those of the file as if written in it;
+  `read_yaml` reads YAML as configuration files are read; `software_versions` gives the
+  versions written in manifests.
+- Continuous integration also runs the tests on macOS (Python 3.14); the job names of
+  the Linux tests are unchanged.
+- `.gitattributes`: Unix line endings in the working tree on every platform, so that
+  reference files compare byte for byte on Windows checkouts too.
+
 - Social risk of message types (ADR-0022): `social_risk`, from 0 to 1 (0 by default), a
   fixed property of each type. The six default types: `help_request` 1.0, `disagreement`
   1.0, `question` 0.6, `help_response` 0.3, `status_update` 0.3, `socio_emotional` 0.1

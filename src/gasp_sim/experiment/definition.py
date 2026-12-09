@@ -19,11 +19,12 @@ layer, so its definition lives outside it, in the experiment layer.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
-from gasp_sim.config.loader import ConfigIssue, LoadedConfig, load_config
+from gasp_sim.config.loader import ConfigIssue, LoadedConfig, load_config, parse_config
 from gasp_sim.config.schema import RunSettings
 from gasp_sim.core.simulation import Simulation
 from gasp_sim.recording.tables import ObservationTable, SummaryTable
@@ -107,8 +108,13 @@ class ModelDefinition[S: RunSettings]:
             registry.load_entry_points(self.plugin_group)
         return registry
 
-    def load(self, path: str | Path) -> LoadedConfig[S]:
+    def load(
+        self, path: str | Path, *, overrides: Sequence[Mapping[str, Any]] = ()
+    ) -> LoadedConfig[S]:
         """Load and validate a configuration file of the model.
+
+        ``overrides`` are settings merged over those of the file, in order, as if they had
+        been written in it (:func:`~gasp_sim.config.loader.load_config`).
 
         Raises
         ------
@@ -117,7 +123,35 @@ class ModelDefinition[S: RunSettings]:
         gasp_sim.registry.PluginError
             If an installed plugin cannot be loaded.
         """
-        loaded = load_config(path, self.schema, self.new_registry())
+        return self._checked(
+            load_config(path, self.schema, self.new_registry(), overrides=overrides)
+        )
+
+    def parse(
+        self,
+        text: str,
+        *,
+        origin: str = "<text>",
+        base_dir: Path | None = None,
+        overrides: Sequence[Mapping[str, Any]] = (),
+    ) -> LoadedConfig[S]:
+        """Validate a configuration of the model given as YAML text.
+
+        Parameters are those of :func:`~gasp_sim.config.loader.parse_config`; the checks
+        of the model are added, as by :meth:`load`.
+        """
+        return self._checked(
+            parse_config(
+                text,
+                self.schema,
+                self.new_registry(),
+                origin=origin,
+                base_dir=base_dir,
+                overrides=overrides,
+            )
+        )
+
+    def _checked(self, loaded: LoadedConfig[S]) -> LoadedConfig[S]:
         if self.checks is None:
             return loaded
         found = tuple(self.checks(loaded))

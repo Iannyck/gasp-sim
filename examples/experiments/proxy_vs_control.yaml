@@ -1,0 +1,23 @@
+# Experiment: the affective proxy GASP against the control condition, in the setting of
+# the article (ADR-0019, ADR-0023).
+#
+# 100 repetitions, paired: each seed gives the same team in both conditions, so that the
+# difference between them comes from the proxy, not from the teams drawn. The base is the
+# ordinary configuration file article.yaml; its seed (42) is replaced by those of the
+# experiment.
+#
+#   uv run gasp-sim experiment examples/experiments/proxy_vs_control.yaml --dry-run
+#   uv run gasp-sim experiment examples/experiments/proxy_vs_control.yaml
+#
+# Results: a new directory in results/, with runs.csv (one row per run: condition, seed,
+# status and the main values) and summary/run.csv (every value of every run; join the two
+# files on run_id). The mean participation was 0.307 without the proxy and 0.390 with it
+# when these runs were explored (step 6.2).
+
+name: proxy_vs_control
+base: ../configs/article.yaml
+seeds: {first: 1, count: 100}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp: {}                 # the base as it is: GASP with the settings of the preset
