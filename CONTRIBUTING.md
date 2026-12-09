@@ -52,7 +52,9 @@ operating system. Windows is not tested yet.
 - **Randomness:** never use the global `random` module or `np.random.seed`. Ask the stream
   provider for a named stream (see ADR-0002).
 - **Layers:** the engine core (`gasp_sim.core`) depends only on NumPy; the model never
-  imports the user-facing layers. These rules are checked by import-linter.
+  imports the user-facing layers; only the figures (`gasp_sim.viz`) use matplotlib, and
+  only the analysis (`gasp_sim.analysis`) uses scipy. These rules are checked by
+  import-linter.
 - **Model documentation:** every formula or modelling assumption in the code refers to the
   matching section of the ODD model specification. A changed assumption is written in the
   specification first, then implemented.

@@ -1,0 +1,412 @@
+"""Measures of the analysis, declared by each model (ADR-0024).
+
+A *metric* turns the summaries of one run into one value, or into one value per group
+(for example per message type). The analysis compares these values between conditions,
+run by run with the same seed. A model declares its metrics with its definition
+(:class:`~gasp_sim.experiment.definition.ModelDefinition`), so that the analysis knows
+nothing of any particular model; an extension developer declares the metrics of their
+model with the kinds below, or writes their own (see :class:`Metric`).
+
+Kinds of metrics:
+
+- :class:`PeriodMean`: a column of the summaries per time window and of the whole run.
+  It is the only kind that can exclude a warm-up, and it gives curves (one value per
+  window).
+- :class:`RunValue`: a column of a summary of the whole run, with one row per run.
+- :class:`Ratio`: sums of columns divided by sums of columns, over the rows of a summary
+  of the whole run, possibly per group (``expressed / decisions`` per message type).
+- :class:`WeightedMean`: mean of a column weighted by another, over the rows of a summary
+  (mean social risk of the messages expressed).
+- :class:`Gini`: Gini coefficient of a column over the rows of a summary (speech of the
+  members).
+
+A metric marked as a *proportion* (a value between 0 and 1 that is a share of events) is
+also compared on the log-odds scale.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Protocol, runtime_checkable
+
+from gasp_sim.analysis.stats import gini
+
+__all__ = [
+    "SINGLE",
+    "Gini",
+    "Metric",
+    "MetricError",
+    "PeriodMean",
+    "Ratio",
+    "RunTables",
+    "RunValue",
+    "Value",
+    "WarmupError",
+    "WeightedMean",
+]
+
+#: A value read from a summary file.
+type Value = int | float | bool | str | None
+
+#: Group of a metric that gives one value per run.
+SINGLE = ""
+
+
+class MetricError(ValueError):
+    """The summaries of a run do not hold what a metric needs."""
+
+
+class WarmupError(MetricError):
+    """A warm-up does not end where a time window starts.
+
+    Attributes
+    ----------
+    starts : tuple of int
+        Ticks at which the time windows of the run start.
+    """
+
+    def __init__(self, message: str, starts: tuple[int, ...]) -> None:
+        super().__init__(message)
+        self.starts = starts
+
+
+@dataclass(frozen=True, slots=True)
+class RunTables:
+    """Rows of the summaries of one run, by summary name."""
+
+    rows: Mapping[str, Sequence[Mapping[str, Value]]]
+
+    def table(self, name: str) -> Sequence[Mapping[str, Value]]:
+        """Return the rows of a summary; none if the run has no such summary."""
+        return self.rows.get(name, ())
+
+
+class Metric(Protocol):
+    """What the analysis needs from a metric.
+
+    Attributes
+    ----------
+    name : str
+        Name of the metric in the outputs (lowercase letters, digits and ``_``).
+    description : str
+        What it measures, written in the manifest of the analysis.
+    proportion : bool
+        Whether it is a share of events between 0 and 1, compared also in log-odds.
+    per_window : bool
+        Whether it is computed from time windows, and can therefore exclude a warm-up.
+    summaries : tuple of str
+        The summaries it reads.
+    """
+
+    @property
+    def name(self) -> str:
+        """Name of the metric."""
+
+    @property
+    def description(self) -> str:
+        """What the metric measures."""
+
+    @property
+    def proportion(self) -> bool:
+        """Whether the metric is a share of events between 0 and 1."""
+
+    @property
+    def per_window(self) -> bool:
+        """Whether the metric can exclude a warm-up."""
+
+    @property
+    def summaries(self) -> tuple[str, ...]:
+        """Summaries read by the metric."""
+
+    def values(self, run: RunTables, warmup_ticks: int) -> dict[str, float | None]:
+        """Return the values of one run, by group (:data:`SINGLE` for a single value).
+
+        ``warmup_ticks`` is the number of ticks to exclude from the start of the run; a
+        metric that is not :attr:`per_window` ignores it. A value is ``None`` when it
+        cannot be computed (no event, no member who spoke...).
+        """
+
+
+@runtime_checkable
+class CurveMetric(Protocol):
+    """A metric that also gives one value per time window (for curves)."""
+
+    def curve(self, run: RunTables) -> list[tuple[int, int, float | None]]:
+        """Return ``(window, start_tick, value)`` for every window of the run."""
+
+
+@runtime_checkable
+class PositionedMetric(Protocol):
+    """A grouped metric whose groups have a position on an axis (for figures)."""
+
+    @property
+    def position(self) -> str | None:
+        """Column giving the position of each group, or ``None``."""
+
+    def positions(self, run: RunTables) -> dict[str, float]:
+        """Return the position of each group seen in the run."""
+
+
+def _number(row: Mapping[str, Value], column: str, where: str) -> float | None:
+    """Read a number from a row; ``None`` if the cell is empty."""
+    if column not in row:
+        raise MetricError(f"{where}: no column {column!r}")
+    value = row[column]
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise MetricError(f"{where}: column {column!r} holds {value!r}, not a number")
+    return float(value)
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodMean:
+    """A column of the summaries per window and of the whole run.
+
+    Without warm-up, the value is that of the summary of the whole run. With a warm-up,
+    it is computed from the windows that start at or after its end: the mean of their
+    values weighted by ``weight`` (for example the number of updates of the climate, over
+    which the mean participation of a window is taken), or their sum if ``weight`` is
+    ``None`` (for counts such as messages per member).
+
+    Parameters
+    ----------
+    name, description : str
+        Name and description of the metric.
+    column : str
+        Column of the two summaries.
+    weight : str or None
+        Column of the window summary weighting each window; ``None`` to add windows up.
+    proportion : bool
+        Whether the column is a share of events between 0 and 1.
+    windows, run : str
+        Names of the summary per window and of the summary of the whole run.
+    """
+
+    name: str
+    description: str
+    column: str
+    weight: str | None
+    proportion: bool = False
+    windows: str = "windows"
+    run: str = "run"
+    per_window: bool = field(default=True, init=False)
+
+    @property
+    def summaries(self) -> tuple[str, ...]:
+        """Summaries read by the metric."""
+        return (self.windows, self.run)
+
+    def values(self, run: RunTables, warmup_ticks: int) -> dict[str, float | None]:
+        """Return the value of the run, excluding the warm-up."""
+        if warmup_ticks == 0:
+            rows = run.table(self.run)
+            if len(rows) != 1:
+                raise MetricError(f"summary {self.run!r}: {len(rows)} rows, expected 1")
+            return {SINGLE: _number(rows[0], self.column, f"summary {self.run!r}")}
+        where = f"summary {self.windows!r}"
+        rows = run.table(self.windows)
+        # The weights first: without them, no warm-up can be excluded, whatever its length.
+        if self.weight is not None and rows and self.weight not in rows[0]:
+            raise MetricError(
+                f"{where}: no column {self.weight!r}, needed to exclude a warm-up; these "
+                "summaries were recorded by an earlier version of gasp-sim: run the "
+                "experiment again"
+            )
+        starts = tuple(_start(row, where) for row in rows)
+        if warmup_ticks not in starts:
+            raise WarmupError(
+                f"the warm-up ({warmup_ticks} ticks) does not end where a time window of "
+                f"{where} starts (ticks {', '.join(map(str, starts[:5]))}"
+                f"{', ...' if len(starts) > 5 else ''})",
+                starts,
+            )
+        total = weights = 0.0
+        for row in rows:
+            if _start(row, where) < warmup_ticks:
+                continue
+            value = _number(row, self.column, where)
+            if self.weight is None:
+                total += value or 0.0
+                weights = 1.0
+                continue
+            weight = _number(row, self.weight, where)
+            if value is None or not weight:
+                continue
+            total += value * weight
+            weights += weight
+        if self.weight is None:
+            return {SINGLE: total if weights else None}
+        return {SINGLE: total / weights if weights else None}
+
+    def curve(self, run: RunTables) -> list[tuple[int, int, float | None]]:
+        """Return ``(window, start_tick, value)`` for every window of the run."""
+        where = f"summary {self.windows!r}"
+        return [
+            (_integer(row, "window", where), _start(row, where), _number(row, self.column, where))
+            for row in run.table(self.windows)
+        ]
+
+
+def _integer(row: Mapping[str, Value], column: str, where: str) -> int:
+    value = _number(row, column, where)
+    if value is None:
+        raise MetricError(f"{where}: column {column!r} is empty")
+    return int(value)
+
+
+def _start(row: Mapping[str, Value], where: str) -> int:
+    return _integer(row, "start_tick", where)
+
+
+@dataclass(frozen=True, slots=True)
+class RunValue:
+    """A column of a summary of the whole run that has one row per run."""
+
+    name: str
+    description: str
+    summary: str
+    column: str
+    proportion: bool = False
+    per_window: bool = field(default=False, init=False)
+
+    @property
+    def summaries(self) -> tuple[str, ...]:
+        """Summaries read by the metric."""
+        return (self.summary,)
+
+    def values(self, run: RunTables, warmup_ticks: int) -> dict[str, float | None]:
+        """Return the value of the run (the warm-up cannot be excluded)."""
+        rows = run.table(self.summary)
+        if len(rows) != 1:
+            raise MetricError(f"summary {self.summary!r}: {len(rows)} rows, expected 1")
+        return {SINGLE: _number(rows[0], self.column, f"summary {self.summary!r}")}
+
+
+@dataclass(frozen=True, slots=True)
+class Ratio:
+    """Sum of columns divided by a sum of columns, over the rows of a summary.
+
+    With ``group``, one value per group (a column such as ``message_type``); without, one
+    value for the run. A group whose denominator is 0 has no value.
+
+    Parameters
+    ----------
+    name, description : str
+        Name and description of the metric.
+    summary : str
+        Summary of the whole run read.
+    numerator, denominator : tuple of str
+        Columns added up above and below.
+    group : str or None
+        Column naming the group of each row.
+    proportion : bool
+        Whether the ratio is a share of events between 0 and 1 (true by default).
+    position : str or None
+        Column giving the position of each group on an axis in figures (for example
+        ``social_risk``).
+    """
+
+    name: str
+    description: str
+    summary: str
+    numerator: tuple[str, ...]
+    denominator: tuple[str, ...]
+    group: str | None = None
+    proportion: bool = True
+    position: str | None = None
+    per_window: bool = field(default=False, init=False)
+
+    @property
+    def summaries(self) -> tuple[str, ...]:
+        """Summaries read by the metric."""
+        return (self.summary,)
+
+    def values(self, run: RunTables, warmup_ticks: int) -> dict[str, float | None]:
+        """Return the ratio of the run, per group (the warm-up cannot be excluded)."""
+        where = f"summary {self.summary!r}"
+        sums: dict[str, list[float]] = {}
+        for row in run.table(self.summary):
+            key = SINGLE if self.group is None else _label(row, self.group, where)
+            pair = sums.setdefault(key, [0.0, 0.0])
+            pair[0] += sum(_number(row, column, where) or 0.0 for column in self.numerator)
+            pair[1] += sum(_number(row, column, where) or 0.0 for column in self.denominator)
+        return {key: (above / below if below else None) for key, (above, below) in sums.items()}
+
+    def positions(self, run: RunTables) -> dict[str, float]:
+        """Return the position of each group seen in the run (none without ``position``)."""
+        if self.position is None or self.group is None:
+            return {}
+        where = f"summary {self.summary!r}"
+        found: dict[str, float] = {}
+        for row in run.table(self.summary):
+            value = _number(row, self.position, where)
+            if value is not None:
+                found[_label(row, self.group, where)] = value
+        return found
+
+
+def _label(row: Mapping[str, Value], column: str, where: str) -> str:
+    if column not in row:
+        raise MetricError(f"{where}: no column {column!r}")
+    value = row[column]
+    return "" if value is None else str(value)
+
+
+@dataclass(frozen=True, slots=True)
+class WeightedMean:
+    """Mean of a column weighted by another, over the rows of a summary of the run."""
+
+    name: str
+    description: str
+    summary: str
+    value: str
+    weight: str
+    proportion: bool = False
+    per_window: bool = field(default=False, init=False)
+
+    @property
+    def summaries(self) -> tuple[str, ...]:
+        """Summaries read by the metric."""
+        return (self.summary,)
+
+    def values(self, run: RunTables, warmup_ticks: int) -> dict[str, float | None]:
+        """Return the weighted mean of the run; ``None`` if the weights add up to 0."""
+        where = f"summary {self.summary!r}"
+        total = weights = 0.0
+        for row in run.table(self.summary):
+            value = _number(row, self.value, where)
+            weight = _number(row, self.weight, where)
+            if value is None or not weight:
+                continue
+            total += value * weight
+            weights += weight
+        return {SINGLE: total / weights if weights else None}
+
+
+@dataclass(frozen=True, slots=True)
+class Gini:
+    """Gini coefficient of a column over the rows of a summary of the run.
+
+    Empty cells are left out; the coefficient has no value if the mean is not positive
+    (nobody spoke). See :func:`~gasp_sim.analysis.stats.gini`.
+    """
+
+    name: str
+    description: str
+    summary: str
+    column: str
+    proportion: bool = field(default=False, init=False)
+    per_window: bool = field(default=False, init=False)
+
+    @property
+    def summaries(self) -> tuple[str, ...]:
+        """Summaries read by the metric."""
+        return (self.summary,)
+
+    def values(self, run: RunTables, warmup_ticks: int) -> dict[str, float | None]:
+        """Return the Gini coefficient of the run."""
+        where = f"summary {self.summary!r}"
+        found = [_number(row, self.column, where) for row in run.table(self.summary)]
+        return {SINGLE: gini([value for value in found if value is not None])}

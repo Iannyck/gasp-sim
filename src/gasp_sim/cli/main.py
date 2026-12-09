@@ -9,14 +9,19 @@ Commands:
 - ``gasp-sim experiment EXPERIMENT [--output DIR] [--jobs N] [--resume DIR] [--dry-run]``
   runs every run of an experiment file (conditions, grid, seeds; ADR-0023) and records
   them in a new directory inside ``DIR``.
+- ``gasp-sim analyze DIRECTORY [--baseline NAME] [--warmup-hours H] [--format FORMAT]
+  [--figures/--no-figures]`` compares the conditions of a finished experiment (paired
+  differences, intervals, curves, figures; ADR-0024) and writes the results in a new
+  directory inside it.
 
-Exit status: 0 on success; 1 if a configuration is invalid, a run fails or a run of an
-experiment fails; 2 if the command itself is mistyped. Commands for figures and the user
-interface (``plot``, ``ui``) will be added in later steps.
+Exit status: 0 on success; 1 if a configuration is invalid, a run fails, a run of an
+experiment fails or an experiment cannot be analysed; 2 if the command itself is
+mistyped. A command for the user interface (``ui``) will be added in a later step.
 
 The commands only read their arguments and print results; the work is done by the
 experiment layer (:func:`gasp_sim.experiment.single.run_single`,
-:func:`gasp_sim.experiment.batch.run_experiment`).
+:func:`gasp_sim.experiment.batch.run_experiment`,
+:func:`gasp_sim.experiment.analyze.analyze_experiment`).
 """
 
 from __future__ import annotations
@@ -28,7 +33,9 @@ from typing import Annotated, Any, NoReturn
 import typer
 
 from gasp_sim import __version__
+from gasp_sim.analysis.core import AnalysisError, PairedRow
 from gasp_sim.config.loader import ConfigError, LoadedConfig
+from gasp_sim.experiment.analyze import ExperimentAnalysis, analyze_experiment
 from gasp_sim.experiment.batch import (
     ExperimentError,
     RunOutcome,
@@ -209,7 +216,101 @@ def make_app(model: Callable[[], ModelDefinition[Any]] = default_model) -> typer
         if result.failed:
             raise typer.Exit(code=1)
 
+    @application.command()
+    def analyze(
+        directory: Annotated[Path, typer.Argument(help="Directory of a finished experiment.")],
+        baseline: Annotated[
+            str | None,
+            typer.Option(
+                "--baseline",
+                help="Condition the others are compared with (default: as declared in the "
+                "experiment file, or its first condition).",
+            ),
+        ] = None,
+        warmup_hours: Annotated[
+            float | None,
+            typer.Option(
+                "--warmup-hours",
+                min=0,
+                help="Working hours excluded from the start of every run (default: as "
+                "declared, or 0).",
+            ),
+        ] = None,
+        figure_format: Annotated[
+            str | None,
+            typer.Option("--format", help="Format of the figures: png, svg or pdf."),
+        ] = None,
+        figures: Annotated[
+            bool | None,
+            typer.Option("--figures/--no-figures", help="Draw the figures or not."),
+        ] = None,
+    ) -> None:
+        """Compare the conditions of a finished experiment: tables, figures, manifest."""
+        definition = model()
+        try:
+            analysis = analyze_experiment(
+                definition,
+                directory,
+                baseline=baseline,
+                warmup_hours=warmup_hours,
+                figures=figures,
+                figure_format=figure_format,
+            )
+        except AnalysisError as error:
+            _fail(f"error: {error}")
+        _report(analysis)
+
     return application
+
+
+def _report(analysis: ExperimentAnalysis) -> None:
+    """Print where the analysis is and the paired differences of the primary metric."""
+    result = analysis.result
+    typer.echo(f"analysis: {analysis.path}")
+    if analysis.changed:
+        typer.echo(
+            "note: settings changed after the runs (not as declared in the experiment file): "
+            + ", ".join(analysis.changed)
+        )
+    typer.echo(
+        f"  baseline: {result.baseline}; warm-up excluded: {result.warmup_hours:g} h "
+        "(metrics per time window only)"
+    )
+    primary = analysis.primary_metric
+    rows = [row for row in result.paired if row.metric == primary and row.group == ""]
+    if rows:
+        typer.echo(f"  {primary}, condition - baseline, 95 % Student interval:")
+    for row in rows:
+        typer.echo(f"    {_cell(analysis, row.cell)}{row.condition}: {_difference(row)}")
+    typer.echo(
+        f"  tables: {len(analysis.tables)}; figures: {len(analysis.figures)} "
+        f"({analysis.settings.figure_format if analysis.figures else 'none'})"
+    )
+
+
+def _cell(analysis: ExperimentAnalysis, cell: int) -> str:
+    design = analysis.result.design
+    if not design.grid:
+        return ""
+    values = ", ".join(
+        f"{path}={value}" for path, value in zip(design.grid, design.cells[cell], strict=True)
+    )
+    return f"[cell {cell}: {values}] "
+
+
+def _difference(row: PairedRow) -> str:
+    summary = row.difference
+    if summary.mean is None:
+        return f"no pair ({row.excluded} left out)"
+    text = f"{summary.mean:+.4f}"
+    if summary.low is not None and summary.high is not None:
+        text += f" [{summary.low:+.4f}, {summary.high:+.4f}]"
+    # With a mean there is at least one pair, hence a share of pairs above the baseline.
+    text += f", {_plural(summary.count, 'pair')}, {summary.positive_share or 0.0:.0%} above "
+    text += "the baseline"
+    if row.excluded:
+        text += f", {row.excluded} left out"
+    return text
 
 
 def _version_callback(value: bool) -> None:

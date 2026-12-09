@@ -9,6 +9,25 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Analysis of experiments (ADR-0024): command `gasp-sim analyze DIRECTORY [--baseline NAME]
+  [--warmup-hours H] [--format png|svg|pdf] [--figures/--no-figures]` and API
+  `analyze_experiment`. Every condition is compared with a baseline, run by run (paired
+  by seed): mean difference with its 95 % Student interval and the share of pairs above
+  the baseline, on the scale of each metric and, for proportions, in log-odds; means per
+  condition; curves per time window; a warm-up excluded from every run of every condition
+  by the metrics per window. Outputs in `analysis-<date>-<time>/` inside the experiment:
+  `paired_differences.csv`, `condition_means.csv`, `curves.csv`, `run_values.csv`,
+  `manifest.json` and `figures/` (curves, distributions, paired differences, effect per
+  message type ordered by social risk), identical when an analysis is repeated.
+- Section `analysis:` of experiment files (`baseline`, `warmup_hours`, `figures`,
+  `figure_format`), declared before the runs; the outputs say when the command changed it.
+- Metrics declared by a model (`ModelDefinition.metrics`, `primary_metric`): kinds
+  `PeriodMean`, `RunValue`, `Ratio`, `WeightedMean`, `Gini`. GASP compares participation,
+  speech per consultation, messages per member, perceived climate, the mean social risk of
+  the messages expressed, the expression rate and the silence share per message type, and
+  two Gini coefficients of speech.
+- The example experiments set time windows of 30 minutes (one per cycle) and the baseline
+  `control`.
 - Experiments (ADR-0023): an experiment file runs paired runs around a configuration
   file, with conditions, a grid of settings (dotted paths such as
   `reactions.courage.weight`) and seeds (`{first, count}` or a list), the same in every
@@ -219,6 +238,11 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   software and the paper.
 
 ### Changed
+
+- **New dependencies:** scipy (Student intervals) and matplotlib (figures) (ADR-0024).
+- Summaries `windows` and `run`: new last column `climate_updates`, the number of updates of
+  the climate over which the mean participation is taken; the other columns do not change.
+- `ModelDefinition` has two new fields, `metrics` and `primary_metric` (empty by default).
 
 - **Each speech model sets its intercept** (ADR-0022), so that an average member speaks
   at about 38 % of their consultations: `single_type` and `two_stage` −0.5,

@@ -10,8 +10,8 @@ coding, extensible by developers.
 > control condition (team, climate, typed messages and what members have to say, decisions
 > to speak, the dog, the reactions of the members and their Big Five personalities, the
 > social risk of messages), from a configuration file and the `gasp-sim` command, one run
-> at a time or as experiments of paired runs. Analyses, figures and tasks are being
-> written.
+> at a time or as experiments of paired runs, analysed with paired differences, intervals
+> and figures. Sensitivity analyses and tasks are being written.
 
 ## Background
 
@@ -136,6 +136,44 @@ interrupted experiment is completed with `--resume results/<its directory>`.
 
 From your own Python script, call `run_experiment` under `if __name__ == "__main__":`:
 runs are executed in separate processes, which import the script again.
+
+### Analysing an experiment
+
+```bash
+uv run gasp-sim analyze results/proxy_vs_control-<date>-<time>
+```
+
+The analysis compares every condition with a *baseline* (the control condition), run by
+run: the two runs of a repetition share their seed, so their difference comes from the
+condition, not from the team drawn. It prints the paired difference of the main measure
+(the mean participation for GASP) and writes, in a new directory `analysis-<date>-<time>`
+inside the experiment:
+
+- `paired_differences.csv`: for every measure, the mean difference `condition - baseline`,
+  its 95 % Student interval, the share of runs where the condition is above, and for shares
+  of events (participation, expression rate...) the same on the log-odds scale;
+- `condition_means.csv`, `curves.csv` (per time window) and `run_values.csv` (every value
+  of every run);
+- `figures/`: curves over time, distributions per condition, paired differences, and the
+  effect per message type ordered by social risk;
+- `manifest.json`: the settings, the versions and the meaning of every column.
+
+The settings are written in the experiment file, before the runs, so that they are not
+chosen after seeing the results:
+
+```yaml
+analysis:
+  baseline: control
+  warmup_hours: 0      # hours excluded from the start of every run, in every condition
+  figure_format: png   # or svg, pdf
+```
+
+Options of the command (`--baseline`, `--warmup-hours`, `--format`, `--no-figures`) change
+them; the outputs then say that the settings differ from those declared. A warm-up must end
+where a time window starts (`recording: {window_hours: 0.5}` gives one window per cycle of
+consultations). The intervals measure the uncertainty due to the random draws of the
+simulation, under the assumptions of the model: with enough runs any difference, however
+small, has an interval that excludes 0, so read the size of the differences first.
 
 An example model for developers, with no scientific value, shows the engine on its own:
 see [`examples/toy_chatter`](examples/toy_chatter/README.md).

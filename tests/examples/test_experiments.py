@@ -27,3 +27,6 @@ def test_example_experiments_are_valid(
     assert tuple(experiment.settings.conditions) == conditions
     assert len(experiment.runs()) == runs
     assert experiment.base_path.resolve() == Path("examples/configs/article.yaml").resolve()
+    # One time window per cycle of consultations, for the curves of the analysis.
+    assert experiment.settings.recording == {"window_hours": 0.5}
+    assert experiment.settings.analysis.baseline == "control"

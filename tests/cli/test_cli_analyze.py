@@ -1,0 +1,116 @@
+"""The command gasp-sim analyze (ADR-0024)."""
+
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from examples.toy_chatter.config import ToyConfig, build, default_registry
+from examples.toy_chatter.outputs import SUMMARIES, TABLES
+from gasp_sim.analysis.core import PairedRow
+from gasp_sim.analysis.stats import summarize
+from gasp_sim.api import ModelDefinition
+from gasp_sim.cli.main import _difference, app, make_app
+from gasp_sim.experiment.batch import load_experiment, run_experiment
+
+TOY = ModelDefinition(
+    name="toy chatter",
+    schema=ToyConfig,
+    registry=default_registry,
+    build=lambda loaded: build(loaded).simulation,
+    tables=TABLES,
+    summaries=SUMMARIES,
+    headline=(("run", "consultations"), ("run", "mean_participation")),
+)
+
+
+def run(folder: Path, definition: ModelDefinition, experiment: str, base: str) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "base.yaml").write_text(base, encoding="utf-8")
+    (folder / "experiment.yaml").write_text(experiment, encoding="utf-8")
+    return run_experiment(
+        definition, load_experiment(folder / "experiment.yaml"), folder / "out", jobs=1
+    ).path
+
+
+@pytest.fixture(scope="module")
+def gasp_experiment(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    from gasp_sim.experiment.gasp import GASP
+
+    return run(
+        tmp_path_factory.mktemp("cli-gasp"),
+        GASP,
+        "name: small\nbase: base.yaml\nseeds: [1, 2]\n"
+        "conditions:\n  control: {proxy: none}\n  gasp: {}\n"
+        "recording: {window_hours: 0.5}\n",
+        "preset: article\nseed: 42\nhours: 1\nteam_size: 3\n",
+    )
+
+
+def test_analyze_prints_the_paired_differences(gasp_experiment: Path) -> None:
+    result = CliRunner().invoke(app, ["analyze", str(gasp_experiment)])
+    assert result.exit_code == 0, result.output
+    lines = result.output.splitlines()
+    assert lines[0].startswith(f"analysis: {gasp_experiment / 'analysis-'}")
+    assert "  baseline: control; warm-up excluded: 0 h (metrics per time window only)" in lines
+    assert "  participation, condition - baseline, 95 % Student interval:" in lines
+    assert any(line.startswith("    gasp: +") and "2 pairs" in line for line in lines)
+    assert lines[-1] == "  tables: 4; figures: 5 (png)"
+
+
+def test_analyze_reports_settings_changed_after_the_runs(gasp_experiment: Path) -> None:
+    result = CliRunner().invoke(
+        app, ["analyze", str(gasp_experiment), "--warmup-hours", "0.5", "--no-figures"]
+    )
+    assert result.exit_code == 0, result.output
+    assert (
+        "note: settings changed after the runs (not as declared in the experiment file): "
+        "warmup_hours, figures"
+    ) in result.output
+    assert "warm-up excluded: 0.5 h" in result.output
+    assert result.output.splitlines()[-1] == "  tables: 4; figures: 0 (none)"
+
+
+def test_analyze_stops_on_errors(tmp_path: Path) -> None:
+    result = CliRunner().invoke(app, ["analyze", str(tmp_path)])
+    assert result.exit_code == 1
+    assert f"error: {tmp_path} is not the directory of an experiment" in result.output
+
+
+def test_analyze_names_the_cells_of_a_grid(tmp_path: Path) -> None:
+    folder = run(
+        tmp_path,
+        TOY,
+        "name: toy\nbase: base.yaml\nseeds: [1, 2]\n"
+        "conditions:\n  low: {speaking_rule: {type: constant, probability: 0.1}}\n"
+        "  high: {speaking_rule: {type: constant, probability: 0.9}}\n"
+        "grid:\n  n_agents: [3, 4]\n",
+        "seed: 42\nhours: 1\nn_agents: 3\n",
+    )
+    result = CliRunner().invoke(make_app(lambda: TOY), ["analyze", str(folder), "--no-figures"])
+    assert result.exit_code == 0, result.output
+    assert "  consultations, condition - baseline, 95 % Student interval:" in result.output
+    assert "    [cell 0: n_agents=3] high: " in result.output
+    assert "    [cell 1: n_agents=4] high: " in result.output
+
+
+def paired(values: list[float], excluded: int = 0) -> PairedRow:
+    return PairedRow(0, "b", "a", "m", "", excluded, None, None, summarize(values), None, 0)
+
+
+def test_how_a_difference_is_written() -> None:
+    assert _difference(paired([])) == "no pair (0 left out)"
+    assert _difference(paired([0.25], excluded=2)) == (
+        "+0.2500, 1 pair, 100% above the baseline, 2 left out"
+    )
+    assert _difference(paired([0.1, 0.3])).startswith("+0.2000 [")
+
+
+def test_analyze_an_experiment_with_one_condition(tmp_path: Path) -> None:
+    folder = run(
+        tmp_path, TOY, "name: toy\nbase: base.yaml\nseeds: [1, 2]\n", "seed: 42\nhours: 1\n"
+    )
+    result = CliRunner().invoke(make_app(lambda: TOY), ["analyze", str(folder), "--no-figures"])
+    assert result.exit_code == 0, result.output
+    assert "condition - baseline" not in result.output
+    assert "  baseline: base; warm-up excluded: 0 h" in result.output

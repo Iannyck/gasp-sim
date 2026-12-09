@@ -5,6 +5,18 @@ ADR-0008). Everything else, including the modules of :mod:`gasp_sim.core`, may c
 without notice between minor versions.
 """
 
+from gasp_sim.analysis.core import AnalysisError, AnalysisResult
+from gasp_sim.analysis.metrics import (
+    Gini,
+    Metric,
+    MetricError,
+    PeriodMean,
+    Ratio,
+    RunTables,
+    RunValue,
+    WeightedMean,
+)
+from gasp_sim.analysis.settings import AnalysisSettings
 from gasp_sim.config.base import (
     ComponentParameters,
     ConfigSection,
@@ -41,6 +53,7 @@ from gasp_sim.core.simulation import (
     SimulationFinishedError,
     StepCompleted,
 )
+from gasp_sim.experiment.analyze import ExperimentAnalysis, analyze_experiment
 from gasp_sim.experiment.batch import (
     Experiment,
     ExperimentError,
@@ -113,6 +126,9 @@ __all__ = [
     "WORK_RHYTHM",
     "AffectiveProxy",
     "Aggregator",
+    "AnalysisError",
+    "AnalysisResult",
+    "AnalysisSettings",
     "Candidate",
     "ChannelActivity",
     "ClimatePerception",
@@ -133,6 +149,7 @@ __all__ = [
     "EventQueue",
     "ExactHours",
     "Experiment",
+    "ExperimentAnalysis",
     "ExperimentError",
     "ExperimentResult",
     "Expression",
@@ -141,16 +158,20 @@ __all__ = [
     "ExtensionPoint",
     "FunctionPhase",
     "GaspConfig",
+    "Gini",
     "Hours",
     "IntentionLifetime",
     "IntentionSource",
     "LoadedConfig",
     "LogEntry",
     "MessageType",
+    "Metric",
+    "MetricError",
     "ModelDefinition",
     "ObservationTable",
     "Perceived",
     "Period",
+    "PeriodMean",
     "PersonalityMapper",
     "Phase",
     "PluginError",
@@ -159,6 +180,7 @@ __all__ = [
     "ProxyState",
     "ProxyTrigger",
     "RandomStreams",
+    "Ratio",
     "Reading",
     "ReadingHabit",
     "RecordingSettings",
@@ -172,6 +194,8 @@ __all__ = [
     "RunRecorder",
     "RunResult",
     "RunSettings",
+    "RunTables",
+    "RunValue",
     "ScheduledEvent",
     "Signal",
     "Simulation",
@@ -190,7 +214,9 @@ __all__ = [
     "TimeSettings",
     "Traits",
     "UnknownNameError",
+    "WeightedMean",
     "WorkRhythm",
+    "analyze_experiment",
     "bind_schema",
     "check_experiment",
     "config_json_schema",

@@ -2,8 +2,9 @@
 
 - **Status:** Accepted; amended by ADR-0017 (checks of a loaded configuration by the model),
   ADR-0019 (a check of the model may refuse a configuration), ADR-0021 (`run_single`
-  finishes the simulation) and ADR-0023 (command `gasp-sim experiment`; overrides in
-  `ModelDefinition.load` and `ModelDefinition.parse`)
+  finishes the simulation), ADR-0023 (command `gasp-sim experiment`; overrides in
+  `ModelDefinition.load` and `ModelDefinition.parse`) and ADR-0024 (command
+  `gasp-sim analyze`; metrics declared in `ModelDefinition`)
 - **Date:** 2026-11-11
 - **Amends:** ADR-0014 (run length, records of loaded plugins), ADR-0015 (manifest
   layout, version 2)
