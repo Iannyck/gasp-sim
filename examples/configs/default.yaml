@@ -33,6 +33,8 @@ perception:
   # inertia_hours: 4             # optional: impressions with an inertia of their own
 
 initial_climate: 0.5             # climate of the team at the start (0.5: neutral)
+initial_intentions: empty        # intentions pending at the start: none, or "stationary"
+                                 # (the stationary state of each member, ADR-0025)
 participation_window_hours: 0.5  # participation of the team = members who wrote during
                                  # this window, divided by the size of the team
 

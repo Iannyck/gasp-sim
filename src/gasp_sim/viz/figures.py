@@ -13,6 +13,15 @@ For every cell of the grid (one set of files per cell when there is a grid):
   rate per message type, placed by social risk), the paired difference per group, on both
   scales.
 
+Across the cells of a grid, for every metric compared across cells (ADR-0025):
+
+- with one axis that varies, ``across_<metric>.<format>``: the mean of every condition and
+  the paired difference from the baseline, along the values of the axis;
+- with two axes or more, ``map_<metric>_<condition>.<format>``: two maps over the first two
+  axes that vary, the mean of the baseline and the paired difference of the condition, one
+  file per combination of the other axes (suffix ``_kNN``). The values are written in the
+  squares: maps show continuous values, with no threshold that would draw regions.
+
 Figures are drawn with matplotlib's object interface, without ``pyplot``: no global state,
 no window, no backend to choose. Files do not record a date or the software, so that the
 same analysis gives the same files. Colors follow a fixed order of eight hues checked for
@@ -21,6 +30,7 @@ color-blind readers; every series also has its name in a legend.
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
@@ -29,6 +39,7 @@ from typing import Any, cast
 import matplotlib as mpl
 import numpy as np
 from matplotlib.axes import Axes
+from matplotlib.colors import LinearSegmentedColormap, to_rgb
 from matplotlib.figure import Figure
 from matplotlib.layout_engine import ConstrainedLayoutEngine
 from matplotlib.ticker import MaxNLocator
@@ -85,6 +96,20 @@ _METADATA: dict[str, dict[str, Any]] = {
     "svg": {"Date": None, "Creator": None},
     "pdf": {"Creator": None, "Producer": None, "CreationDate": None},
 }
+
+#: Sequential ramp (one hue, light to dark) for the levels of the maps.
+_SEQUENTIAL = LinearSegmentedColormap.from_list(
+    "gasp_sequential", ["#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"]
+)
+#: Diverging ramp (blue above 0, red below, neutral gray at 0) for the differences.
+_DIVERGING = LinearSegmentedColormap.from_list(
+    "gasp_diverging", ["#a32a2b", "#ec4647", "#f5aeae", "#efefef", "#9dc8f7", "#257de0", "#0e3d7e"]
+)
+_MISSING = "#f7f7f7"
+_MAP_CAVEAT = (
+    "Means over the runs; cells.csv gives their 95% Student intervals, which measure the "
+    "Monte Carlo uncertainty under the assumptions of the model."
+)
 
 _CAVEAT = (
     f"Intervals: {CONFIDENCE:.0%} Student; they measure the Monte Carlo uncertainty under "
@@ -143,6 +168,7 @@ def draw_figures(
                     continue
                 _margins(figure, context)
                 path = directory / f"{name}{suffix}.{figure_format}"
+                _freeze_layout(figure)
                 figure.savefig(
                     path,
                     format=figure_format,
@@ -151,7 +177,266 @@ def draw_figures(
                     facecolor="white",
                 )
                 files.append(path)
+        for name, figure in _across_cells(result, conditions, colors):
+            _margins(figure, "")
+            path = directory / f"{name}.{figure_format}"
+            _freeze_layout(figure)
+            figure.savefig(
+                path,
+                format=figure_format,
+                dpi=_DPI,
+                metadata=_METADATA[figure_format],
+                facecolor="white",
+            )
+            files.append(path)
     return tuple(files)
+
+
+# --------------------------------------------------------------------------- across cells
+
+
+def _number_or_none(text: str) -> float | None:
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def _across_cells(
+    result: AnalysisResult, conditions: Sequence[str], colors: dict[str, str]
+) -> Iterator[tuple[str, Figure]]:
+    """Figures across the cells of the grid (ADR-0025), with their names."""
+    design = result.design
+    if not design.grid or len(design.cells) < 2 or not result.across_cells:
+        return
+    levels = [
+        list(dict.fromkeys(cell[axis] for cell in design.cells)) for axis in range(len(design.grid))
+    ]
+    varying = [axis for axis, found in enumerate(levels) if len(found) > 1]
+    if not varying:
+        return
+    means = {
+        (row.cell, row.condition, row.metric): row.values for row in result.means if row.group == ""
+    }
+    paired = {
+        (row.cell, row.condition, row.metric): row for row in result.paired if row.group == ""
+    }
+    compared = [condition for condition in conditions if condition != result.baseline]
+    if len(varying) == 1:
+        axis = varying[0]
+        for metric in result.across_cells:
+            yield (
+                f"across_{metric}",
+                _along(result, metric, axis, levels[axis], conditions, colors, means, paired),
+            )
+        return
+    rows, columns, others = varying[0], varying[1], varying[2:]
+    combinations = list(itertools.product(*(levels[axis] for axis in others)))
+    width = max(2, len(str(len(combinations) - 1)))
+    for metric in result.across_cells:
+        for condition in compared:
+            for index, combination in enumerate(combinations):
+                suffix = "" if len(combinations) == 1 else f"_k{index:0{width}d}"
+                fixed = dict(zip(others, combination, strict=True))
+                yield (
+                    f"map_{metric}_{condition}{suffix}",
+                    _map(result, metric, condition, (rows, columns), levels, fixed, means, paired),
+                )
+
+
+def _along(
+    result: AnalysisResult,
+    metric: str,
+    axis: int,
+    values: Sequence[str],
+    conditions: Sequence[str],
+    colors: dict[str, str],
+    means: Mapping[tuple[int, str, str], Any],
+    paired: Mapping[tuple[int, str, str], PairedRow],
+) -> Figure:
+    """Mean of every condition and paired difference along the only axis that varies."""
+    design = result.design
+    numbers = [_number_or_none(value) for value in values]
+    numeric = all(number is not None for number in numbers)
+    positions = (
+        [float(number) for number in numbers if number is not None]
+        if numeric
+        else [float(index) for index in range(len(values))]
+    )
+    where = {cell[axis]: index for index, cell in enumerate(design.cells)}
+    figure = Figure(figsize=(_WIDTH, 5.2), layout="constrained")
+    top, bottom = figure.subplots(2, 1, sharex=True, height_ratios=(3, 2))
+    for condition in conditions:
+        found = [means.get((where[value], condition, metric)) for value in values]
+        _points(top, positions, found, colors[condition], condition)
+        if condition == result.baseline:
+            continue
+        differences = [paired.get((where[value], condition, metric)) for value in values]
+        _points(
+            bottom,
+            positions,
+            [None if row is None else row.difference for row in differences],
+            colors[condition],
+            condition,
+        )
+    name = design.grid[axis]
+    top.set_title(f"{metric} across the values of {name}, by condition")
+    top.set_ylabel(f"Mean {metric}")
+    top.legend(loc="best")
+    bottom.axhline(0, color=_AXIS, linewidth=1)
+    bottom.set_ylabel(f"Difference from {result.baseline}")
+    bottom.set_xlabel(name)
+    if not numeric:
+        bottom.set_xticks(positions, list(values))
+    _caveat(figure)
+    return figure
+
+
+def _points(
+    axes: Axes, positions: Sequence[float], found: Sequence[Any], color: str, label: str
+) -> None:
+    """Means with their intervals, joined by a line; missing values are skipped."""
+    kept = [
+        (position, summary)
+        for position, summary in zip(positions, found, strict=True)
+        if summary is not None and summary.mean is not None
+    ]
+    if not kept:
+        return
+    xs = [position for position, _ in kept]
+    ys = [summary.mean for _, summary in kept]
+    low = [
+        summary.mean - (summary.low if summary.low is not None else summary.mean)
+        for _, summary in kept
+    ]
+    high = [
+        (summary.high if summary.high is not None else summary.mean) - summary.mean
+        for _, summary in kept
+    ]
+    axes.errorbar(
+        xs, ys, yerr=[low, high], color=color, label=label, marker="o", markersize=5, capsize=3
+    )
+
+
+def _map(
+    result: AnalysisResult,
+    metric: str,
+    condition: str,
+    axes_of_map: tuple[int, int],
+    levels: Sequence[Sequence[str]],
+    fixed: Mapping[int, str],
+    means: Mapping[tuple[int, str, str], Any],
+    paired: Mapping[tuple[int, str, str], PairedRow],
+) -> Figure:
+    """Two maps over two axes: the mean of the baseline and the paired difference."""
+    design = result.design
+    rows, columns = axes_of_map
+    index = {cell: number for number, cell in enumerate(design.cells)}
+    level = np.full((len(levels[rows]), len(levels[columns])), np.nan)
+    difference = np.full_like(level, np.nan)
+    for cell, number in index.items():
+        if any(cell[axis] != value for axis, value in fixed.items()):
+            continue
+        row, column = levels[rows].index(cell[rows]), levels[columns].index(cell[columns])
+        summary = means.get((number, result.baseline, metric))
+        if summary is not None and summary.mean is not None:
+            level[row, column] = summary.mean
+        pair = paired.get((number, condition, metric))
+        if pair is not None and pair.difference.mean is not None:
+            difference[row, column] = pair.difference.mean
+    height = min(9.0, 2.4 + 0.42 * len(levels[rows]))
+    figure = Figure(figsize=(_WIDTH, height), layout="constrained")
+    left, right = figure.subplots(1, 2)
+    finite = level[np.isfinite(level)]
+    _heatmap(
+        figure,
+        left,
+        level,
+        _SEQUENTIAL,
+        (float(finite.min()), float(finite.max())) if finite.size else (0.0, 1.0),
+        f"Mean of {result.baseline}",
+        "{:.3f}",
+    )
+    spread = float(np.nanmax(np.abs(difference))) if np.isfinite(difference).any() else 0.0
+    # All differences 0 (a condition identical to the baseline): any scale shows gray.
+    spread = spread if spread > 0 else 1.0
+    _heatmap(
+        figure,
+        right,
+        difference,
+        _DIVERGING,
+        (-spread, spread),
+        f"{condition} - {result.baseline} (paired)",
+        "{:+.3f}",
+    )
+    for axes in (left, right):
+        axes.set_xticks(range(len(levels[columns])), list(levels[columns]))
+        axes.set_yticks(range(len(levels[rows])), list(levels[rows]))
+        axes.set_xlabel(design.grid[columns])
+        axes.grid(False)
+    left.set_ylabel(design.grid[rows])
+    right.tick_params(labelleft=False)
+    title = f"{metric}: {result.baseline}, and {condition} against {result.baseline}"
+    if fixed:
+        title += "\n" + ", ".join(f"{design.grid[axis]} = {value}" for axis, value in fixed.items())
+    figure.suptitle(title, color=_TEXT)
+    _caveat(figure, _MAP_CAVEAT)
+    return figure
+
+
+def _heatmap(
+    figure: Figure,
+    axes: Axes,
+    values: Any,
+    colormap: LinearSegmentedColormap,
+    limits: tuple[float, float],
+    label: str,
+    pattern: str,
+) -> None:
+    low, high = limits
+    if high - low < 1e-9 * max(1.0, abs(high)):
+        # The same value everywhere (a baseline that the grid does not change): a scale
+        # around it, rather than one spanning a rounding error.
+        margin = max(0.01, 0.1 * abs(high))
+        low, high = low - margin, high + margin
+    shown = colormap.with_extremes(bad=_MISSING)
+    image = axes.imshow(values, cmap=shown, vmin=low, vmax=high, aspect="auto", origin="lower")
+    for (row, column), value in np.ndenumerate(values):
+        if not np.isfinite(value):
+            axes.text(column, row, "-", ha="center", va="center", color=_SECONDARY, fontsize=8)
+            continue
+        red, green, blue = to_rgb(shown((value - low) / (high - low)))
+        light = 0.2126 * red + 0.7152 * green + 0.0722 * blue > 0.5
+        axes.text(
+            column,
+            row,
+            pattern.format(value),
+            ha="center",
+            va="center",
+            color=_TEXT if light else "white",
+            fontsize=8,
+        )
+    axes.set_title(label)
+    bar = figure.colorbar(image, ax=axes, shrink=0.9)
+    bar.formatter.set_useOffset(False)  # type: ignore[attr-defined]
+    bar.update_ticks()
+
+
+def _freeze_layout(figure: Figure) -> None:
+    """Lay the figure out once, round the positions of its axes, and keep them.
+
+    The constrained layout depends on measures of text that can differ in the last
+    digits from one figure to the next within a process (state of the font objects of
+    matplotlib), so that two analyses could give files that differ by 1e-10 of a point.
+    Rounding the positions to 1e-6 of the figure keeps the files identical.
+    """
+    figure.draw_without_rendering()
+    for axes in figure.axes:
+        box = axes.get_position()
+        axes.set_position(
+            (round(box.x0, 6), round(box.y0, 6), round(box.width, 6), round(box.height, 6))
+        )
+    figure.set_layout_engine("none")
 
 
 def _cell_label(result: AnalysisResult, cell: int) -> str:
@@ -181,8 +466,8 @@ def _margins(figure: Figure, context: str) -> None:
         figure.text(0.01, 0.995, context, ha="left", va="top", color=_SECONDARY)
 
 
-def _caveat(figure: Figure) -> None:
-    figure.text(0.01, 0.005, _CAVEAT, ha="left", va="bottom", color=_SECONDARY, fontsize=7)
+def _caveat(figure: Figure, text: str = _CAVEAT) -> None:
+    figure.text(0.01, 0.005, text, ha="left", va="bottom", color=_SECONDARY, fontsize=7)
 
 
 def _curves(

@@ -1,4 +1,4 @@
-"""Analysis of experiments: metrics, paired differences, intervals, curves (ADR-0024).
+"""Analysis of experiments: metrics, paired differences, intervals, curves (ADR-0024, ADR-0025).
 
 - :mod:`~gasp_sim.analysis.metrics`: kinds of metrics declared by a model;
 - :mod:`~gasp_sim.analysis.stats`: Student intervals, log-odds, Gini coefficient;

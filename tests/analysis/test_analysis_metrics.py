@@ -9,6 +9,7 @@ from gasp_sim.analysis.metrics import (
     CurveMetric,
     Gini,
     MetricError,
+    PeriodChange,
     PeriodMean,
     PositionedMetric,
     Ratio,
@@ -182,3 +183,63 @@ def test_a_gini_coefficient() -> None:
 
 def test_a_missing_summary_has_no_rows() -> None:
     assert RunTables({}).table("anything") == ()
+
+
+# ------------------------------------------------------------------ period change (ADR-0025)
+
+
+def ten_windows(values: list[float | None], updates: int = 2) -> RunTables:
+    return RunTables(
+        {
+            "windows": [
+                window(index, 6 * index, value, updates) for index, value in enumerate(values)
+            ]
+        }
+    )
+
+
+DECLINE = PeriodChange("decline", "Decline.", column="part", weight="updates")
+
+
+def test_a_period_change_compares_the_first_window_with_the_last_fifth() -> None:
+    run = ten_windows([0.4, 0.35, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.2, 0.3])
+    # 0.4 minus the mean of the last two windows (a fifth of ten).
+    assert DECLINE.values(run, 0)[SINGLE] == pytest.approx(0.4 - 0.25)
+    assert DECLINE.summaries == ("windows",)
+    assert DECLINE.per_window and not DECLINE.proportion
+    assert not isinstance(DECLINE, CurveMetric)
+
+
+def test_a_period_change_starts_after_the_warmup_and_weights_the_windows() -> None:
+    rows = [window(index, 6 * index, 0.1 * index, index + 1) for index in range(6)]
+    run = RunTables({"windows": rows})
+    # Windows 1 to 5 are kept; the start is window 1 (0.1), the end window 5 (0.5).
+    assert DECLINE.values(run, 6)[SINGLE] == pytest.approx(0.1 - 0.5)
+    longer = PeriodChange(
+        "d", "D.", column="part", weight="updates", early_windows=2, late_share=0.5
+    )
+    # Start: windows 0 and 1, weights 1 and 2; end: windows 3 to 5, weights 4 to 6.
+    early = (0.0 * 1 + 0.1 * 2) / 3
+    late = (0.3 * 4 + 0.4 * 5 + 0.5 * 6) / 15
+    assert longer.values(run, 0)[SINGLE] == pytest.approx(early - late)
+    plain = PeriodChange("p", "P.", column="part", weight=None)
+    # Without weights: window 0 against the plain mean of windows 4 and 5.
+    assert plain.values(run, 0)[SINGLE] == pytest.approx(0.0 - 0.45)
+
+
+def test_a_period_change_without_enough_windows_has_no_value() -> None:
+    assert DECLINE.values(ten_windows([0.4]), 0) == {SINGLE: None}
+    assert DECLINE.values(ten_windows([None, 0.3, 0.2], updates=2), 0) == {SINGLE: None}
+    assert DECLINE.values(ten_windows([0.4, 0.3, 0.2], updates=0), 0) == {SINGLE: None}
+
+
+def test_a_period_change_checks_its_summaries_and_settings() -> None:
+    with pytest.raises(WarmupError, match="does not end where a time window"):
+        DECLINE.values(ten_windows([0.4, 0.3, 0.2]), 5)
+    old = RunTables({"windows": [{"window": 0, "start_tick": 0, "part": 0.3}]})
+    with pytest.raises(MetricError, match="no column 'updates'"):
+        DECLINE.values(old, 0)
+    with pytest.raises(ValueError, match="early_windows must be at least 1"):
+        PeriodChange("d", "D.", column="part", weight=None, early_windows=0)
+    with pytest.raises(ValueError, match="late_share must be between 0 and 1"):
+        PeriodChange("d", "D.", column="part", weight=None, late_share=1.0)

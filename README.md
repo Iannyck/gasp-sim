@@ -11,7 +11,8 @@ coding, extensible by developers.
 > to speak, the dog, the reactions of the members and their Big Five personalities, the
 > social risk of messages), from a configuration file and the `gasp-sim` command, one run
 > at a time or as experiments of paired runs, analysed with paired differences, intervals
-> and figures. Sensitivity analyses and tasks are being written.
+> and figures, with the tools of sensitivity analyses (linked settings, maps across
+> cells). The sensitivity analyses themselves and tasks are being written.
 
 ## Background
 
@@ -122,8 +123,29 @@ uv run gasp-sim experiment examples/experiments/proxy_vs_control.yaml           
 ```
 
 Settings of a condition or of the grid are merged over the base file as if they had been
-written in it; `reactions.courage.weight` names one setting. The seed of the base file is
-replaced by those of the experiment. Runs are executed in parallel, on every available
+written in it; `reactions.courage.weight` names one setting, and
+`message_types.help_request.social_risk` changes one message type and keeps the others.
+The seed of the base file is replaced by those of the experiment.
+
+Settings that must change together form one axis of the grid, with a name and a group of
+values for each step (here, consultations every 30 minutes or every hour, with the windows
+that follow them):
+
+```yaml
+grid:
+  consultation_period:
+    labels: [30 min, 1 h]
+    set:
+      - {rhythm.period_hours: 0.5, participation_window_hours: 0.5, reading.hours: 0.5}
+      - {rhythm.period_hours: 1, participation_window_hours: 1, reading.hours: 1}
+```
+
+A setting is written in one place only: a condition and the grid cannot both set it. One
+exception: a condition may replace a component by another one, such as `proxy: none` in a
+control condition while the grid varies `proxy.trigger.threshold`. As in a configuration
+file, a component of another type replaces the whole block, so the threshold has no effect
+in that condition; a warning says so when the experiment starts, and in its manifest
+(ADR-0025). Runs are executed in parallel, on every available
 processor but one (`--jobs N` to choose); the results are the same whatever the number of
 processes.
 
@@ -156,7 +178,11 @@ inside the experiment:
   of every run);
 - `figures/`: curves over time, distributions per condition, paired differences, and the
   effect per message type ordered by social risk;
-- `manifest.json`: the settings, the versions and the meaning of every column.
+- `manifest.json`: the settings, the versions and the meaning of every column;
+- with a grid, `cells.csv`: for every cell, side by side, the level of the baseline, the
+  decline of participation and the paired differences, with the figures across cells
+  `across_<measure>` (one axis) or the maps `map_<measure>_<condition>` (two axes or more).
+  Maps show the values themselves: no threshold draws regions.
 
 The settings are written in the experiment file, before the runs, so that they are not
 chosen after seeing the results:
@@ -174,6 +200,15 @@ where a time window starts (`recording: {window_hours: 0.5}` gives one window pe
 consultations). The intervals measure the uncertainty due to the random draws of the
 simulation, under the assumptions of the model: with enough runs any difference, however
 small, has an interval that excludes 0, so read the size of the differences first.
+
+The decline of participation (`participation_decline`) is the participation of the first
+time window minus that of the last fifth of the windows: with `recording: {window_hours:
+0.5}`, the first cycle of consultations against the last fifth of the run.
+
+By default, members start with nothing to say. With `initial_intentions: stationary` in
+the configuration, each member starts with the intentions of a team that has been working
+for a while (the stationary state of its intentions, in a neutral climate), so that the
+start of a run is not a rise from silence.
 
 An example model for developers, with no scientific value, shows the engine on its own:
 see [`examples/toy_chatter`](examples/toy_chatter/README.md).

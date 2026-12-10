@@ -36,7 +36,7 @@ The tables, summaries and construction of a run from a loaded file live in
 from __future__ import annotations
 
 import re
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, field_validator
 
@@ -208,6 +208,14 @@ class GaspConfig(RunSettings):
         ge=0,
         le=1,
         description="Climate of the team before the first update (0.5: neutral).",
+    )
+    initial_intentions: Literal["empty", "stationary"] = Field(
+        default="empty",
+        description=(
+            "Intentions pending at the start: none ('empty'), or the stationary state of the "
+            "intentions of each member, given its probabilities of expression at the start "
+            "in a neutral climate ('stationary', ADR-0025)."
+        ),
     )
     participation_window_hours: Annotated[Hours, Field(gt=0)] = Field(
         default=0.5,

@@ -1,6 +1,8 @@
 # ADR-0023: Experiments: batches of paired runs
 
 - **Status:** Accepted; amended by ADR-0024 (section `analysis` of the experiment file)
+  and ADR-0025 (axes of linked values; a condition may replace a component that the grid
+  varies inside, with a warning; cells merged as dotted paths)
 - **Date:** 2026-12-09
 - **Amends:** ADR-0014 (overrides merged over a configuration file), ADR-0015 (layout of
   the outputs of an experiment), ADR-0016 (command `gasp-sim experiment`; overrides in

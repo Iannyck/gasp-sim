@@ -27,6 +27,7 @@ reading:
 perception:
   type: shared
 initial_climate: 0.5
+initial_intentions: empty
 participation_window_hours: 0.5
 climate_rule:
   type: ema

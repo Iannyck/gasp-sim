@@ -35,6 +35,7 @@ def test_the_metrics_of_gasp() -> None:
         "participation",
         "speech_per_consultation",
         "messages_per_member",
+        "participation_decline",
         "perceived_climate",
         "mean_risk_of_messages",
         "expression_rate",
@@ -42,7 +43,7 @@ def test_the_metrics_of_gasp() -> None:
         "speech_gini",
         "speech_gini_per_consultation",
     ]
-    assert [metric.name for metric in METRICS if metric.per_window] == names[:4]
+    assert [metric.name for metric in METRICS if metric.per_window] == names[:5]
     assert [metric.name for metric in METRICS if metric.proportion] == [
         "participation",
         "speech_per_consultation",

@@ -148,6 +148,7 @@ def analyze_experiment(
         metrics,
         baseline=settings.baseline,
         warmup_hours=settings.warmup_hours,
+        across_cells=definition.across_cells(),
     )
     now = (clock or _utc_now)()
     path = _new_directory(folder, now)
@@ -333,7 +334,11 @@ def _manifest(
             name: {
                 "file": file.name,
                 "description": TABLES[name][0],
-                "columns": dict(column_descriptions(name, () if name == "run_values" else grid)),
+                "columns": dict(
+                    column_descriptions(
+                        name, () if name == "run_values" else grid, result.across_cells
+                    )
+                ),
             }
             for name, file in tables.items()
         },

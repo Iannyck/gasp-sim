@@ -10,8 +10,9 @@ model with the kinds below, or writes their own (see :class:`Metric`).
 Kinds of metrics:
 
 - :class:`PeriodMean`: a column of the summaries per time window and of the whole run.
-  It is the only kind that can exclude a warm-up, and it gives curves (one value per
-  window).
+  It can exclude a warm-up, and it gives curves (one value per window).
+- :class:`PeriodChange`: how much a column per time window changes between the start and
+  the end of a run (the decline of participation, ADR-0025). It can exclude a warm-up.
 - :class:`RunValue`: a column of a summary of the whole run, with one row per run.
 - :class:`Ratio`: sums of columns divided by sums of columns, over the rows of a summary
   of the whole run, possibly per group (``expressed / decisions`` per message type).
@@ -26,6 +27,7 @@ also compared on the log-odds scale.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
@@ -37,6 +39,7 @@ __all__ = [
     "Gini",
     "Metric",
     "MetricError",
+    "PeriodChange",
     "PeriodMean",
     "Ratio",
     "RunTables",
@@ -247,6 +250,95 @@ class PeriodMean:
             (_integer(row, "window", where), _start(row, where), _number(row, self.column, where))
             for row in run.table(self.windows)
         ]
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodChange:
+    """Change of a column per window between the start and the end of a run (ADR-0025).
+
+    The value is the mean of the first ``early_windows`` time windows minus the mean of
+    the last ``late_share`` of the windows (at least one), each mean weighted by
+    ``weight``: positive when the column declines. Windows before the warm-up are left
+    out, so the start is the first window after it. With time windows of one cycle of
+    consultations (``recording.window_hours`` equal to their period), the default compares
+    the first cycle with the last fifth of the run. A run with too few windows for the two
+    periods to be apart has no value.
+
+    Parameters
+    ----------
+    name, description : str
+        Name and description of the metric.
+    column : str
+        Column of the summary per window.
+    weight : str or None
+        Column weighting each window; ``None`` for plain means.
+    early_windows : int
+        Number of windows at the start (1 by default).
+    late_share : float
+        Share of the windows at the end, between 0 and 1 (0.2 by default: the last fifth).
+    windows : str
+        Name of the summary per window.
+    """
+
+    name: str
+    description: str
+    column: str
+    weight: str | None
+    early_windows: int = 1
+    late_share: float = 0.2
+    windows: str = "windows"
+    proportion: bool = field(default=False, init=False)
+    per_window: bool = field(default=True, init=False)
+
+    def __post_init__(self) -> None:
+        """Check the periods."""
+        if self.early_windows < 1:
+            raise ValueError(f"{self.name}: early_windows must be at least 1")
+        if not 0 < self.late_share < 1:
+            raise ValueError(f"{self.name}: late_share must be between 0 and 1")
+
+    @property
+    def summaries(self) -> tuple[str, ...]:
+        """Summaries read by the metric."""
+        return (self.windows,)
+
+    def values(self, run: RunTables, warmup_ticks: int) -> dict[str, float | None]:
+        """Return the change of the run: start minus end, after the warm-up."""
+        where = f"summary {self.windows!r}"
+        rows = run.table(self.windows)
+        if self.weight is not None and rows and self.weight not in rows[0]:
+            raise MetricError(
+                f"{where}: no column {self.weight!r}; these summaries were recorded by an "
+                "earlier version of gasp-sim: run the experiment again"
+            )
+        starts = tuple(_start(row, where) for row in rows)
+        if warmup_ticks and warmup_ticks not in starts:
+            raise WarmupError(
+                f"the warm-up ({warmup_ticks} ticks) does not end where a time window of "
+                f"{where} starts (ticks {', '.join(map(str, starts[:5]))}"
+                f"{', ...' if len(starts) > 5 else ''})",
+                starts,
+            )
+        kept = [row for row in rows if _start(row, where) >= warmup_ticks]
+        late = max(1, math.ceil(self.late_share * len(kept)))
+        if self.early_windows + late > len(kept):
+            return {SINGLE: None}
+        early_mean = self._mean(kept[: self.early_windows], where)
+        late_mean = self._mean(kept[-late:], where)
+        if early_mean is None or late_mean is None:
+            return {SINGLE: None}
+        return {SINGLE: early_mean - late_mean}
+
+    def _mean(self, rows: Sequence[Mapping[str, Value]], where: str) -> float | None:
+        total = weights = 0.0
+        for row in rows:
+            value = _number(row, self.column, where)
+            weight = 1.0 if self.weight is None else _number(row, self.weight, where)
+            if value is None or not weight:
+                continue
+            total += value * weight
+            weights += weight
+        return total / weights if weights else None
 
 
 def _integer(row: Mapping[str, Value], column: str, where: str) -> int:

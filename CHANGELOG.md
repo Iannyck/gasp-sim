@@ -9,6 +9,26 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Tools for sensitivity analyses (ADR-0025):
+  - axes of linked values in the grid of an experiment: a named axis whose values are
+    groups of settings that vary together (`set`, optional `labels`); its column in
+    `runs.csv` holds the label;
+  - dotted paths in overrides (cells of the grid, conditions); a path that enters a table
+    replaced as a whole changes one existing entry, such as
+    `message_types.help_request.social_risk`;
+  - a condition may replace a component that the grid varies inside (`proxy: none` with a
+    grid over `proxy.trigger.threshold`): the values of the grid have no effect in that
+    condition, and a warning says so;
+  - metric kind `PeriodChange` (start minus end of a measure per window) and the GASP
+    metric `participation_decline`;
+  - `ModelDefinition.cell_metrics` (GASP: participation and its decline), the table
+    `cells.csv` and the figures across cells (`across_<metric>` along one axis, maps
+    `map_<metric>_<condition>` over two axes, one per combination of the others);
+  - setting `initial_intentions: empty | stationary` (default `empty`): with `stationary`,
+    each member starts in the stationary state of its intentions, drawn from the new
+    random stream `initial_intentions` (identifier 9).
+
+
 - Analysis of experiments (ADR-0024): command `gasp-sim analyze DIRECTORY [--baseline NAME]
   [--warmup-hours H] [--format png|svg|pdf] [--figures/--no-figures]` and API
   `analyze_experiment`. Every condition is compared with a baseline, run by run (paired
@@ -239,6 +259,11 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Experiments (ADR-0025): a condition that replaces a component the grid varies inside is
+  accepted with a warning; before, it was refused when written as a short form
+  (`proxy: none`), and accepted without a word when written as a group with another
+  `type`. The resolved configuration has a new setting, `initial_intentions` (`empty`), and
+  the reference runs change only by it.
 - **New dependencies:** scipy (Student intervals) and matplotlib (figures) (ADR-0024).
 - Summaries `windows` and `run`: new last column `climate_updates`, the number of updates of
   the climate over which the mean participation is taken; the other columns do not change.
@@ -276,3 +301,9 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `ModelDefinition.checks` may raise `ConfigError` for settings that cannot work together.
 - Error messages say "an" before names starting with a vowel ("choose an
   affective_proxy").
+
+### Fixed
+
+- Figures of an analysis could differ in the last digits of positions (1e-10 of a point)
+  when two analyses ran in one process; the positions of the axes are now rounded and the
+  files are identical again (ADR-0025).
