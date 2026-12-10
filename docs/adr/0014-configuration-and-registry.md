@@ -3,7 +3,8 @@
 - **Status:** Accepted; amended by ADR-0016 (run length in days or hours, records of loaded
   plugins), ADR-0017 (a run length given by a file replaces that of its preset), ADR-0018
   (short forms of components, components inside components), ADR-0021 (lists of
-  presets, fields replaced whole) and ADR-0023 (overrides merged over a file)
+  presets, fields replaced whole), ADR-0023 (overrides merged over a file) and ADR-0025
+  (dotted paths in overrides)
 - **Date:** 2026-11-08
 - **Related:** ADR-0002 (stream modes), ADR-0005 (single replaceable proxy), ADR-0007 and
   ADR-0010 (durations and ticks), ADR-0008 (pydantic, entry points, JSON Schema),

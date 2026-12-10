@@ -241,6 +241,7 @@ def test_a_model_without_metrics_compares_its_headline_values(tmp_path: Path) ->
     assert analysis.result.curves == ()
     # No curve without metric per window; one set of figures per cell.
     assert sorted(path.name for path in analysis.figures) == [
+        "across_consultations.png",
         "differences_c00.png",
         "differences_c01.png",
         "distribution_c00.png",

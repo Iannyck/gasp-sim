@@ -31,7 +31,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from gasp_sim.analysis.metrics import Gini, Metric, PeriodMean, Ratio, WeightedMean
+from gasp_sim.analysis.metrics import Gini, Metric, PeriodChange, PeriodMean, Ratio, WeightedMean
 from gasp_sim.config.base import RESERVED_COMPONENT_KEY
 from gasp_sim.config.loader import ConfigError, ConfigIssue, LoadedConfig
 from gasp_sim.core.clock import DurationRoundingWarning
@@ -50,7 +50,7 @@ from gasp_sim.model.intentions import (
     REPLACED,
     MessageType,
 )
-from gasp_sim.model.model import GaspModel
+from gasp_sim.model.model import GaspModel, prelude_length
 from gasp_sim.model.observations import (
     AgentDescribed,
     ClimateUpdated,
@@ -82,6 +82,7 @@ __all__ = [
     "build_message_types",
     "build_model",
     "check_config",
+    "check_initial_intentions",
     "check_message_types",
     "check_personality",
     "check_reactions",
@@ -114,6 +115,7 @@ def build_model(loaded: LoadedConfig[GaspConfig]) -> GaspModel:
             message_types=build_message_types(loaded),
             policy=registry.create(EXPRESSION_POLICY, config.expression_policy),
             initial_climate=config.initial_climate,
+            initial_intentions=config.initial_intentions,
             participation_window_hours=config.participation_window_hours,
             grid=config.time.grid(),
             mode=config.random_stream_mode(),
@@ -146,7 +148,31 @@ def check_config(loaded: LoadedConfig[GaspConfig]) -> list[ConfigIssue]:
     check_personality(loaded)
     check_reactions(loaded)
     check_message_types(loaded)
+    check_initial_intentions(loaded)
     return check_windows(loaded)
+
+
+def check_initial_intentions(loaded: LoadedConfig[GaspConfig]) -> None:
+    """Refuse a stationary start for intentions whose lifetime does not end (ADR-0025).
+
+    Raises
+    ------
+    ConfigError
+        If ``initial_intentions`` is ``stationary`` and the intentions of a type are still
+        alive after the longest prelude.
+    """
+    config = loaded.config
+    if config.initial_intentions != "stationary":
+        return
+    grid = config.time.grid()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DurationRoundingWarning)
+        rhythm = loaded.registry.create(WORK_RHYTHM, config.rhythm)
+        try:
+            prelude_length(build_message_types(loaded), rhythm.period_ticks(grid), grid)
+        except ValueError as error:
+            issue = ConfigIssue(("initial_intentions",), str(error))
+            raise ConfigError(loaded.origin, [issue], loaded.warnings) from None
 
 
 def check_message_types(loaded: LoadedConfig[GaspConfig]) -> None:
@@ -874,6 +900,15 @@ METRICS: tuple[Metric, ...] = (
         column="messages_per_agent",
         weight=None,
     ),
+    PeriodChange(
+        "participation_decline",
+        "Participation of the first time window minus that of the last fifth of the "
+        "windows, after the warm-up (positive: participation declines; criterion (i) of "
+        "the comparison with the article). With windows of one cycle of consultations, the "
+        "first cycle against the last fifth of the run. A measure built for this project.",
+        column="mean_participation",
+        weight="climate_updates",
+    ),
     PeriodMean(
         "perceived_climate",
         "Mean of the climate perceived at the consultations.",
@@ -942,4 +977,5 @@ GASP: ModelDefinition[GaspConfig] = ModelDefinition(
     checks=check_config,
     metrics=METRICS,
     primary_metric="participation",
+    cell_metrics=("participation", "participation_decline"),
 )

@@ -1,6 +1,7 @@
 # ADR-0022: Social risk, fear of isolation and the speech baseline
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-0025 (intentions may start in their stationary
+  state, `initial_intentions: stationary`; the default start stays empty)
 - **Date:** 2026-12-08
 - **Refines:** ADR-0004 (the methodological guardrail is decided; form of the term fear of
   isolation × social risk)

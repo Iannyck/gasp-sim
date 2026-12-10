@@ -199,7 +199,10 @@ def load_config[S: RunSettings](
         Settings merged over those of the file, in order, as if they had been written in
         it: short forms, presets and blocks replaced as a whole work as in the file. A
         ``preset`` in an override replaces the one of the file. An override cannot change
-        ``plugins``.
+        ``plugins``. A key of an override may be a dotted path (``proxy.trigger.threshold``)
+        that names one setting; a dotted path that enters a field replaced as a whole (such
+        as ``message_types.help_request.social_risk``) changes the entry it names, which
+        must exist, instead of replacing the whole field (ADR-0025).
 
     Returns
     -------
@@ -256,9 +259,11 @@ def parse_config[S: RunSettings](
     if preset is not None:
         raw = _merge_over(preset, raw, whole)
     for layer in layers:
-        values = {key: value for key, value in layer.items() if key != "preset"}
-        expanded = _expand_short_forms(values, bound, short, base=raw, whole=whole)
-        raw = _merge_over(raw, expanded, whole)
+        values, opened = _dotted_paths(
+            {key: value for key, value in layer.items() if key != "preset"}, raw, whole, origin
+        )
+        expanded = _expand_short_forms(values, bound, short, base=raw, whole=whole - opened)
+        raw = _merge_over(raw, expanded, whole - opened)
     try:
         config = bound.model.model_validate(raw)
     except ValidationError as error:
@@ -329,6 +334,78 @@ def _merge(
         else:
             result[key] = value
     return result
+
+
+def _dotted_paths(
+    values: Mapping[str, Any],
+    current: Mapping[str, Any],
+    whole: frozenset[tuple[str, ...]],
+    origin: str,
+) -> tuple[dict[str, Any], frozenset[tuple[str, ...]]]:
+    """Write the dotted keys of an override as nested groups (ADR-0025).
+
+    A dotted path that enters a field replaced as a whole names one of its entries, which
+    must exist in ``current`` (the configuration merged so far); that field is returned as
+    *opened*, so that the override changes the entry instead of replacing the field.
+
+    Examples
+    --------
+    >>> _dotted_paths({"a.b": 1, "c": 2}, {}, frozenset(), "<text>")
+    ({'c': 2, 'a': {'b': 1}}, frozenset())
+    """
+    nested: dict[str, Any] = {key: value for key, value in values.items() if "." not in key}
+    opened: set[tuple[str, ...]] = set()
+    errors: list[ConfigIssue] = []
+    for key, value in values.items():
+        if "." not in key:
+            continue
+        parts = tuple(key.split("."))
+        if not all(parts):
+            errors.append(ConfigIssue((key,), "is not a setting: write names separated by dots"))
+            continue
+        problem = None
+        for depth in range(1, len(parts)):
+            field = parts[:depth]
+            if field not in whole:
+                continue
+            entries = _value_of(current, field)
+            if not isinstance(entries, Mapping) or parts[depth] not in entries:
+                available = ", ".join(entries) if isinstance(entries, Mapping) else "none"
+                problem = ConfigIssue(
+                    parts[: depth + 1],
+                    f"there is no {parts[depth]!r} to change in {'.'.join(field)} "
+                    f"(available: {available})",
+                )
+                break
+            opened.add(field)
+        if problem is not None:
+            errors.append(problem)
+            continue
+        group = nested
+        for index, name in enumerate(parts[:-1]):
+            inner = group.setdefault(name, {})
+            if not isinstance(inner, dict):
+                problem = ConfigIssue(parts[: index + 1], f"is set twice (by {key})")
+                break
+            group = inner
+        if problem is None and parts[-1] in group:
+            problem = ConfigIssue(parts, "is set twice")
+        if problem is not None:
+            errors.append(problem)
+            continue
+        group[parts[-1]] = value
+    if errors:
+        raise ConfigError(origin, errors)
+    return nested, frozenset(opened)
+
+
+def _value_of(values: Mapping[str, Any], path: tuple[str, ...]) -> Any:
+    found: Any = values
+    for name in path:
+        if not isinstance(found, Mapping):
+            return None
+        found = found.get(name)
+    return found
 
 
 def _merge_over(

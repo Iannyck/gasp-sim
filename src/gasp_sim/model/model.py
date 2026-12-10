@@ -75,7 +75,15 @@ from gasp_sim.model.reactions import (
 from gasp_sim.model.reading import ReadingHabit
 from gasp_sim.model.rhythms import WorkRhythm
 
-__all__ = ["GENERIC", "STREAMS", "Consultation", "GaspModel", "Message"]
+__all__ = [
+    "GENERIC",
+    "INITIAL_INTENTIONS",
+    "STREAMS",
+    "Consultation",
+    "GaspModel",
+    "Message",
+    "prelude_length",
+]
 
 #: Random streams of the model (ADR-0002, ADR-0010). Identifiers are permanent: never
 #: change or reuse one. Reserved for later steps: 0 ``init`` (team), 1 ``proxy`` (team,
@@ -87,7 +95,16 @@ STREAMS = (
     StreamSpec("perception", 6, StreamScope.AGENT),
     StreamSpec("personality", 7, StreamScope.AGENT),
     StreamSpec("intentions", 8, StreamScope.AGENT),
+    StreamSpec("initial_intentions", 9, StreamScope.AGENT),
 )
+
+#: Starts of the intentions: none pending (``empty``), or the stationary state of the
+#: process of intentions (``stationary``, ADR-0025).
+INITIAL_INTENTIONS = ("empty", "stationary")
+
+#: Longest prelude of the stationary start, in consultations: a lifetime that never ends
+#: within it has no stationary state to start from.
+_PRELUDE_LIMIT = 1000
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,12 +125,18 @@ class Message:
 
 @dataclass(slots=True)
 class _Intention:
-    """A pending intention of a member."""
+    """A pending intention of a member.
+
+    ``decisions`` counts the decisions of the run at which it was pending; ``before``
+    those of the prelude of a stationary start (ADR-0025), which count for its lifetime
+    but are not reported as occasions of the run.
+    """
 
     number: int
     created: int
     decisions: int = 0
     alert_decisions: int = 0
+    before: int = 0
 
 
 @dataclass(slots=True)
@@ -128,6 +151,7 @@ class _Member:
     fear_of_isolation: float
     profile: Mapping[str, float]
     previous: int | None = None
+    intentions_since: int | None = None
     last_spoke: int | None = None
     rewarded_episode: int | None = None
     pending: dict[str, _Intention] = field(default_factory=dict)
@@ -187,14 +211,20 @@ class GaspModel:
         Time grid (default: 5-minute ticks, 8-hour days).
     mode : StreamMode, optional
         Random-stream mode (default named; single is for verification only).
+    initial_intentions : {"empty", "stationary"}, optional
+        Intentions pending at the start (default ``empty``: none). With ``stationary``,
+        each member starts in the stationary state of the process of intentions, given the
+        probabilities of expression of that member at the start, in a neutral climate,
+        without alert (ADR-0025, ODD 5).
 
     Raises
     ------
     ValueError
         If the team has fewer than two members, a value is out of range, the
-        reinforcement is active with a perception that keeps no impression, or the message
+        reinforcement is active with a perception that keeps no impression, the message
         types are invalid (none, a code twice, a source always present that lives longer
-        than one consultation).
+        than one consultation), or a stationary start is asked for intentions whose
+        lifetime does not end.
     """
 
     def __init__(
@@ -218,9 +248,15 @@ class GaspModel:
         participation_window_hours: float = 0.5,
         grid: TimeGrid | None = None,
         mode: StreamMode = StreamMode.NAMED,
+        initial_intentions: str = "empty",
     ) -> None:
         if team_size < 2:
             raise ValueError(f"team_size must be at least 2, got {team_size}.")
+        if initial_intentions not in INITIAL_INTENTIONS:
+            raise ValueError(
+                f"initial_intentions must be one of {', '.join(INITIAL_INTENTIONS)}, "
+                f"got {initial_intentions!r}."
+            )
         _check_unit("initial_climate", initial_climate)
         reinforcement = reinforcement if reinforcement is not None else ClimateReinforcement()
         if reinforcement.active() and not perception.keeps_impression():
@@ -262,6 +298,8 @@ class GaspModel:
         self._members = [
             self._new_member(agent, safety, perception, personality) for agent in range(team_size)
         ]
+        if initial_intentions == "stationary":
+            self._start_stationary()
         self.simulation = Simulation(
             phases=[
                 FunctionPhase("proxy", self._evaluate_proxy),
@@ -295,6 +333,80 @@ class GaspModel:
             fear_of_isolation=_check_unit("fear of isolation", traits.fear_of_isolation),
             profile={name: _check_unit(name, value) for name, value in traits.profile.items()},
         )
+
+    def _start_stationary(self) -> None:
+        """Give every member the intentions of the stationary state (ADR-0025).
+
+        The process of intentions is run before the start, consultation after
+        consultation, every ``period_ticks`` of the rhythm, with the same sources, lifetimes
+        and expression policy as during the run, and with the probabilities of expression
+        of the member at the start, in a neutral climate (0.5), without alert. It runs for
+        as many consultations as the longest lifetime lasts, so that what is pending at the
+        start no longer depends on the (empty) state it began from: a draw from the
+        stationary state, ages included. Nothing of this prelude is written; the intentions
+        still pending at its end are pending at the start, created before tick 0. Draws come
+        from the stream ``initial_intentions``, a fixed number per member.
+        """
+        period = self.rhythm.period_ticks(self.grid)
+        if period < 1:
+            raise ValueError("The period of the rhythm must be at least one tick.")
+        consultations = prelude_length(self.message_types, period, self.grid)
+        types = self.message_types
+        for agent, member in enumerate(self._members):
+            stream = self.streams.agent("initial_intentions", agent)
+            probabilities = self._probabilities(
+                agent, member, 0.5, member.fear_of_isolation, alert=False
+            )
+            pending: dict[str, tuple[int, int]] = {}  # code -> (created tick, decisions)
+            for step in range(consultations):
+                tick = (step - consultations) * period
+                for message_type in types:
+                    found = pending.get(message_type.code)
+                    if found is not None and not message_type.lifetime.alive(
+                        age_ticks=tick - found[0], decisions=found[1], grid=self.grid
+                    ):
+                        del pending[message_type.code]
+                elapsed = self.grid.ticks_to_hours(period)
+                for message_type in types:
+                    source = message_type.source
+                    uniforms = tuple(
+                        stream.random() for _ in range(_draws(source.draws(), "source"))
+                    )
+                    if source.always_present() or source.appears(uniforms, elapsed_hours=elapsed):
+                        pending[message_type.code] = (tick, 0)
+                candidates = [
+                    Candidate(message_type.code in pending, probabilities[message_type.social_risk])
+                    for message_type in types
+                ]
+                uniforms = tuple(
+                    stream.random() for _ in range(_draws(self.policy.draws(len(types)), "policy"))
+                )
+                decision = self.policy.decide(
+                    candidates, uniforms, speak_probability=probabilities[0.0]
+                )
+                for position in sorted(set(decision.expressed)):
+                    pending.pop(types[position].code, None)
+                for message_type in types:
+                    found = pending.get(message_type.code)
+                    if found is None:
+                        continue
+                    created, decisions = found[0], found[1] + 1
+                    if message_type.lifetime.alive(
+                        age_ticks=tick - created, decisions=decisions, grid=self.grid
+                    ):
+                        pending[message_type.code] = (created, decisions)
+                    else:
+                        del pending[message_type.code]
+            for message_type in types:
+                if message_type.code in pending:
+                    created, decisions = pending[message_type.code]
+                    member.pending[message_type.code] = _Intention(
+                        self._intentions, created, before=decisions
+                    )
+                    self._intentions += 1
+            # The next intentions may appear in the time since the last consultation of
+            # the prelude, one period before the start.
+            member.intentions_since = -period
 
     # ----------------------------------------------------------------- phases
 
@@ -518,7 +630,7 @@ class GaspModel:
             intention = member.pending.get(message_type.code)
             if intention is not None and not message_type.lifetime.alive(
                 age_ticks=context.tick - intention.created,
-                decisions=intention.decisions,
+                decisions=intention.decisions + intention.before,
                 grid=self.grid,
             ):
                 self._end(context, agent, member, message_type, EXPIRED)
@@ -526,7 +638,12 @@ class GaspModel:
     def _generate(self, context: StepContext, agent: int, member: _Member) -> None:
         """Let each type give a new intention, in alphabetical order; one replaces another."""
         tick = context.tick
-        since = member.previous if member.previous is not None else 0
+        if member.previous is not None:
+            since = member.previous
+        elif member.intentions_since is not None:
+            since = member.intentions_since
+        else:
+            since = 0
         elapsed = self.grid.ticks_to_hours(tick - since)
         stream = context.streams.agent("intentions", agent)
         for message_type in self.message_types:
@@ -573,7 +690,7 @@ class GaspModel:
             intention.decisions += 1
             if not message_type.lifetime.alive(
                 age_ticks=context.tick - intention.created,
-                decisions=intention.decisions,
+                decisions=intention.decisions + intention.before,
                 grid=self.grid,
             ):
                 self._end(context, agent, member, message_type, EXPIRED)
@@ -637,6 +754,38 @@ class GaspModel:
         self.climate = _check_unit("climate", climate)
         self._last_update = tick
         context.publish(ClimateUpdated(tick, participation, self.climate))
+
+
+def prelude_length(message_types: Sequence[MessageType], period: int, grid: TimeGrid) -> int:
+    """Return the consultations of the prelude of a stationary start (ADR-0025).
+
+    Enough for the longest lifetime to end: an intention created at the first consultation
+    of the prelude is gone at its end, so that what is pending no longer depends on the
+    empty state the prelude began from. Types whose intentions last one consultation need
+    none.
+
+    Raises
+    ------
+    ValueError
+        If the intentions of a type are still alive after :data:`_PRELUDE_LIMIT`
+        consultations: there is no stationary state to start from.
+    """
+    longest = 0
+    for message_type in message_types:
+        if message_type.lifetime.lasts_one_consultation():
+            continue
+        for count in range(1, _PRELUDE_LIMIT + 1):
+            if not message_type.lifetime.alive(
+                age_ticks=count * period, decisions=count, grid=grid
+            ):
+                longest = max(longest, count)
+                break
+        else:
+            raise ValueError(
+                f"a stationary start needs intentions that end: those of type "
+                f"{message_type.code!r} are still alive after {_PRELUDE_LIMIT} consultations"
+            )
+    return longest
 
 
 def _draws(count: int, what: str) -> int:

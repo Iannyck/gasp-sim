@@ -1,7 +1,9 @@
 # ADR-0021: Message types, intentions and expression policies
 
 - **Status:** Accepted; amended by ADR-0022 (social risk of each type; each speech model
-  sets its intercept; the known state of step 6.4a is revisited)
+  sets its intercept; the known state of step 6.4a is revisited) and ADR-0025 (a dotted
+  path in an override changes one entry of `message_types`; intentions may start in their
+  stationary state)
 - **Date:** 2026-12-07
 - **Refines:** ADR-0004 (intention-based speech model)
 - **Amends:** ADR-0012 (end phases of a simulation), ADR-0014 (lists of presets, fields

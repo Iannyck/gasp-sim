@@ -180,7 +180,7 @@ def test_overrides_of_a_run(tmp_path: Path) -> None:
     text = PAIRED + "grid: {a.b: [1]}\nrecording: {window_hours: 2.0}\n"
     experiment = load(tmp_path, text)
     assert experiment.overrides(0, "high", 5) == (
-        {"a": {"b": 1}},
+        {"a.b": 1},
         {"speaking_rule": {"type": "constant", "probability": 0.9}},
         {"recording": {"level": "summary", "window_hours": 2.0}},
         {"seed": 5},

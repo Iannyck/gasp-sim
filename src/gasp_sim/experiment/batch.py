@@ -11,15 +11,31 @@ vary around it::
       gasp: {}
     grid:                             # optional: every combination of these values
       reactions.courage.weight: [0.1, 0.2, 0.4]
+      consultation_period:            # values that vary together (ADR-0025)
+        labels: [30 min, 1 h]         # optional
+        set:
+          - {rhythm.period_hours: 0.5, participation_window_hours: 0.5}
+          - {rhythm.period_hours: 1, participation_window_hours: 1}
     recording: {level: summary}       # optional; summary by default
     analysis: {baseline: control}     # optional; how gasp-sim analyze compares (ADR-0024)
 
 Every run of the experiment uses the base, then the values of its *cell* of the grid,
 then those of its *condition*, merged as if they had been written in the base file (short
 forms, presets and blocks replaced as a whole work as in a file). A dotted path such as
-``reactions.courage.weight`` names one setting. A condition and the grid cannot touch the
-same setting, so that no rule of precedence is needed; the seed, the plugins and the
-recording are settings of the experiment, not of a condition or of the grid.
+``reactions.courage.weight`` names one setting. An *axis* of the grid is either a dotted path
+with its values, or a named group of settings that vary together (``set``): each of its
+values sets every path of the group at once, such as a period of consultations and the
+windows that must follow it. A condition and the grid cannot touch the same setting, so
+that no rule of precedence is needed; the seed, the plugins and the recording are settings
+of the experiment, not of a condition or of the grid.
+
+**One exception: a condition that replaces a component** (ADR-0025). A condition may
+replace a component by one of another type, such as ``proxy: none`` in a control condition
+while the grid varies ``proxy.trigger.threshold``. Merging follows the rule of files and
+presets: a block whose type changes is replaced as a whole, so the values of the grid inside
+it have no effect in that condition. This is never silent: it is reported as a warning,
+when the experiment starts and in its manifest. A condition that writes the same type again
+as a short form (``proxy: gasp``), or the same setting as the grid, is still an error.
 
 **Pairing.** Repetition *r* has the same seed in every condition and in every cell, so
 that differences between conditions or cells come from the settings, not from the teams
@@ -87,6 +103,7 @@ __all__ = [
     "ExperimentError",
     "ExperimentResult",
     "ExperimentSettings",
+    "LinkedValues",
     "PlannedRun",
     "RunOutcome",
     "SeedRange",
@@ -106,6 +123,9 @@ DEFAULT_CONDITION = "base"
 _RESERVED = ("seed", "plugins", "recording")
 
 _SEGMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_AXIS_NAME = re.compile(r"[a-z][a-z0-9_]*")
+#: Columns of ``runs.csv`` that the name of an axis of linked values cannot take.
+_RUN_COLUMNS = ("run_id", "cell", "condition", "repetition", "seed", "status", "error")
 _INCOMPLETE = "_incomplete"
 
 
@@ -121,6 +141,43 @@ class SeedRange(ConfigSection):
 
 def _default_conditions() -> dict[str, dict[str, Any]]:
     return {DEFAULT_CONDITION: {}}
+
+
+class LinkedValues(ConfigSection):
+    """An axis of the grid whose values are groups of settings that vary together.
+
+    Each group sets every one of its dotted paths at once; every group names the same
+    paths (ADR-0025).
+    """
+
+    groups: tuple[dict[str, Any], ...] = Field(
+        alias="set",
+        description=(
+            "The values of the axis: groups of settings by dotted path, each naming the "
+            "same paths, such as {rhythm.period_hours: 1, participation_window_hours: 1}."
+        ),
+    )
+    labels: tuple[str, ...] | None = Field(
+        default=None,
+        description=(
+            "Names of the values, one per group, written in runs.csv and on figures; by "
+            "default each group is written in full."
+        ),
+    )
+
+    def paths(self) -> tuple[str, ...]:
+        """Return the dotted paths that the axis sets, in the order of its first group."""
+        return tuple(self.groups[0]) if self.groups else ()
+
+    def label(self, index: int) -> str:
+        """Return the name of value ``index`` of the axis."""
+        if self.labels is not None:
+            return self.labels[index]
+        return _show(self.groups[index])
+
+
+#: The values of an axis of the grid: a list of values of one setting, or linked values.
+GridAxis = tuple[Any, ...] | LinkedValues
 
 
 class ExperimentSettings(ConfigSection):
@@ -150,11 +207,12 @@ class ExperimentSettings(ConfigSection):
             f"conditions, one condition {DEFAULT_CONDITION!r} runs the base as it is."
         ),
     )
-    grid: dict[str, tuple[Any, ...]] = Field(
+    grid: dict[str, GridAxis] = Field(
         default_factory=dict,
         description=(
             "Settings to vary, by dotted path (reactions.courage.weight), with their "
-            "values; every combination is a cell."
+            "values, or by name with a group of linked values ({set: [...]}); every "
+            "combination is a cell."
         ),
     )
     recording: dict[str, Any] = Field(
@@ -203,31 +261,41 @@ class ExperimentSettings(ConfigSection):
 
     @field_validator("grid")
     @classmethod
-    def _grid_is_valid(cls, value: dict[str, tuple[Any, ...]]) -> dict[str, tuple[Any, ...]]:
-        for path, values in value.items():
-            segments = path.split(".")
-            if not all(_SEGMENT.fullmatch(segment) for segment in segments):
-                raise ValueError(
-                    f"{path!r} is not a setting: write names separated by dots, such as "
-                    "reactions.courage.weight"
-                )
-            if segments[0] in _RESERVED:
-                raise ValueError(f"the grid cannot vary {segments[0]}: " + _RESERVED_REASON)
+    def _grid_is_valid(cls, value: dict[str, GridAxis]) -> dict[str, GridAxis]:
+        for name, values in value.items():
+            if isinstance(values, LinkedValues):
+                _check_linked(name, values)
+                continue
+            _check_path(name, name)
             if not values:
-                raise ValueError(f"{path!r} has no values")
-            repeated = [item for index, item in enumerate(values) if item in values[:index]]
-            if repeated:
-                raise ValueError(f"{path!r}: values are repeated: {list(repeated)}")
-        for first, second in itertools.permutations(value, 2):
-            if _contains(first, second):
+                raise ValueError(f"{name!r} has no values")
+            _check_repeated(name, values)
+        varied = [(name, path) for name, axis in value.items() for path in _axis_paths(name, axis)]
+        for (first_axis, first), (second_axis, second) in itertools.permutations(varied, 2):
+            if first_axis != second_axis and _contains(first, second):
                 raise ValueError(f"{first!r} and {second!r} vary the same setting")
+        linked = [name for name, axis in value.items() if isinstance(axis, LinkedValues)]
+        for name in linked:
+            if any(path == name for _, path in varied):
+                raise ValueError(
+                    f"the axis {name!r} has the name of a setting of the grid: give it another name"
+                )
         return value
 
     @model_validator(mode="after")
     def _conditions_and_grid_do_not_overlap(self) -> ExperimentSettings:
+        varied = [path for name, axis in self.grid.items() for path in _axis_paths(name, axis)]
         for name, settings in self.conditions.items():
             for leaf in _leaves(settings):
-                for path in self.grid:
+                for path in varied:
+                    if (
+                        leaf != path
+                        and _contains(leaf, path)
+                        and isinstance(_value_at(settings, leaf), str)
+                    ):
+                        # A component chosen by name above a setting of the grid: whether it
+                        # replaces the component (allowed) is checked with the configuration.
+                        continue
                     if _contains(leaf, path) or _contains(path, leaf):
                         raise ValueError(
                             f"condition {name!r} sets {leaf!r}, which the grid varies "
@@ -251,9 +319,100 @@ class ExperimentSettings(ConfigSection):
 _RESERVED_REASON = "the seed, the plugins and the recording are settings of the experiment"
 
 
+def _check_path(where: str, path: str) -> None:
+    """Check that ``path`` names a setting that the grid may vary."""
+    segments = path.split(".")
+    if not all(_SEGMENT.fullmatch(segment) for segment in segments):
+        prefix = "" if where == path else f"{where!r}: "
+        raise ValueError(
+            f"{prefix}{path!r} is not a setting: write names separated by dots, such as "
+            "reactions.courage.weight"
+        )
+    if segments[0] in _RESERVED:
+        raise ValueError(f"the grid cannot vary {segments[0]}: " + _RESERVED_REASON)
+
+
+def _check_repeated(name: str, values: Sequence[Any]) -> None:
+    repeated = [item for index, item in enumerate(values) if item in values[:index]]
+    if repeated:
+        raise ValueError(f"{name!r}: values are repeated: {list(repeated)}")
+
+
+def _check_linked(name: str, axis: LinkedValues) -> None:
+    """Check an axis of linked values (ADR-0025)."""
+    if _AXIS_NAME.fullmatch(name) is None:
+        raise ValueError(
+            f"{name!r}: the name of an axis of linked values starts with a lowercase letter, "
+            "followed by lowercase letters, digits or '_'"
+        )
+    if name in _RUN_COLUMNS:
+        raise ValueError(f"{name!r}: this name is taken by a column of runs.csv")
+    if not axis.groups:
+        raise ValueError(f"{name!r} has no values")
+    paths = axis.paths()
+    for index, group in enumerate(axis.groups):
+        if not group:
+            raise ValueError(f"{name!r}: value {index + 1} sets nothing")
+        for path in group:
+            _check_path(name, path)
+        if set(group) != set(paths):
+            raise ValueError(
+                f"{name!r}: every value must set the same settings; value {index + 1} sets "
+                f"{', '.join(group)}, value 1 sets {', '.join(paths)}"
+            )
+    for first, second in itertools.permutations(paths, 2):
+        if _contains(first, second):
+            raise ValueError(f"{name!r}: {first!r} and {second!r} are the same setting")
+    _check_repeated(name, axis.groups)
+    if axis.labels is not None:
+        if len(axis.labels) != len(axis.groups):
+            raise ValueError(
+                f"{name!r}: give one label per value ({len(axis.groups)}), got {len(axis.labels)}"
+            )
+        if any(not label.strip() for label in axis.labels):
+            raise ValueError(f"{name!r}: a label is empty")
+        _check_repeated(f"{name}.labels", axis.labels)
+
+
+def _axis_paths(name: str, axis: GridAxis) -> tuple[str, ...]:
+    """Dotted paths that an axis of the grid sets."""
+    return axis.paths() if isinstance(axis, LinkedValues) else (name,)
+
+
 def _contains(outer: str, inner: str) -> bool:
     """Whether setting ``inner`` is ``outer`` or inside it (dotted paths)."""
     return inner == outer or inner.startswith(outer + ".")
+
+
+def _value_at(settings: Mapping[str, Any], path: str) -> Any:
+    """Value of a dotted path in groups of settings, nested or dotted (``None`` if absent)."""
+    value: Any = _nested(settings)
+    for name in path.split("."):
+        if not isinstance(value, Mapping) or name not in value:
+            return None
+        value = value[name]
+    return value
+
+
+def _written_type(settings: Mapping[str, Any], path: str) -> tuple[str, bool] | None:
+    """Type of component that a group of settings writes at ``path``, if any.
+
+    Returns the type and whether it is written as a short form (``proxy: none``).
+    """
+    value = _value_at(settings, path)
+    if isinstance(value, str):
+        return value, True
+    if isinstance(value, Mapping) and isinstance(value.get("type"), str):
+        return value["type"], False
+    return None
+
+
+def _component_type(resolved: Mapping[str, Any], path: str) -> str | None:
+    """Type of the component at ``path`` of a resolved configuration, if it is one."""
+    value = _value_at(resolved, path)
+    if isinstance(value, Mapping) and isinstance(value.get("type"), str):
+        return str(value["type"])
+    return None
 
 
 def _leaves(settings: Mapping[str, Any], prefix: str = "") -> Iterator[str]:
@@ -352,12 +511,37 @@ class Experiment:
     def cells(self) -> tuple[dict[str, Any], ...]:
         """Cells of the grid, in order.
 
-        Each cell maps dotted paths to values; without grid there is one empty cell. The
-        last path of the grid varies fastest.
+        Each cell maps every axis of the grid to its value: a value of the setting, or the
+        group of settings of an axis of linked values. Without grid there is one empty cell.
+        The last axis of the grid varies fastest.
         """
-        paths = tuple(self.settings.grid)
-        combinations = itertools.product(*self.settings.grid.values())
-        return tuple(dict(zip(paths, values, strict=True)) for values in combinations)
+        axes = tuple(self.settings.grid)
+        levels = [
+            axis.groups if isinstance(axis, LinkedValues) else axis
+            for axis in self.settings.grid.values()
+        ]
+        return tuple(dict(zip(axes, values, strict=True)) for values in itertools.product(*levels))
+
+    def cell_settings(self, cell: int) -> dict[str, Any]:
+        """Return the settings of a cell, by dotted path (linked values spelled out)."""
+        settings: dict[str, Any] = {}
+        for name, value in self.cells[cell].items():
+            if isinstance(self.settings.grid[name], LinkedValues):
+                settings.update(value)
+            else:
+                settings[name] = value
+        return settings
+
+    def cell_labels(self, cell: int) -> dict[str, str]:
+        """Return the value of every axis of a cell, as written in ``runs.csv``."""
+        labels: dict[str, str] = {}
+        for name, value in self.cells[cell].items():
+            axis = self.settings.grid[name]
+            if isinstance(axis, LinkedValues):
+                labels[name] = axis.label(axis.groups.index(value))
+            else:
+                labels[name] = _show(value)
+        return labels
 
     def runs(self) -> tuple[PlannedRun, ...]:
         """Every run, in the order of the plan: cell, then repetition, then condition."""
@@ -380,10 +564,12 @@ class Experiment:
     def overrides(self, cell: int, condition: str, seed: int) -> tuple[dict[str, Any], ...]:
         """Return the settings merged over the base for a run.
 
-        In order: the cell, the condition, the recording, the seed.
+        In order: the cell (by dotted path, so that a path that enters a table replaced
+        as a whole changes one of its entries, ADR-0025), the condition, the recording,
+        the seed.
         """
         return (
-            _nested(self.cells[cell]),
+            self.cell_settings(cell),
             dict(self.settings.conditions[condition]),
             {"recording": {"level": "summary", **self.settings.recording}},
             {"seed": seed},
@@ -393,19 +579,20 @@ class Experiment:
         """Name a case for messages: its condition and, with a grid, its cell."""
         if not self.settings.grid:
             return f"condition {condition!r}"
-        values = ", ".join(f"{path}={_show(value)}" for path, value in self.cells[cell].items())
+        values = ", ".join(f"{name}={label}" for name, label in self.cell_labels(cell).items())
         return f"condition {condition!r}, cell {cell} ({values})"
 
 
-def _nested(cell: Mapping[str, Any]) -> dict[str, Any]:
-    """Turn ``{"a.b": 1}`` into ``{"a": {"b": 1}}``."""
+def _nested(settings: Mapping[str, Any]) -> dict[str, Any]:
+    """Write dotted keys as nested groups: ``{"a.b": 1}`` becomes ``{"a": {"b": 1}}``."""
     result: dict[str, Any] = {}
-    for path, value in cell.items():
-        *parents, last = path.split(".")
+    for key, value in settings.items():
+        *parents, last = key.split(".")
         group = result
         for name in parents:
-            group = group.setdefault(name, {})
-        group[last] = value
+            inner = group.setdefault(name, {})
+            group = inner if isinstance(inner, dict) else {}
+        group[last] = _nested(value) if isinstance(value, Mapping) else value
     return result
 
 
@@ -489,7 +676,14 @@ def check_experiment(definition: ModelDefinition[Any], experiment: Experiment) -
         for cell in range(len(experiment.cells))
         for condition in experiment.settings.conditions
     ]
+    before: dict[int, dict[str, Any] | str] = {}
     for cell, condition in cases:
+        if cell not in before:
+            before[cell] = _cell_configuration(definition, experiment, cell)
+        notes, problems = _replacements(experiment, cell, condition, before[cell])
+        errors += problems
+        for note in notes:
+            found[note] = found.get(note, 0) + 1
         try:
             loaded = definition.parse(
                 experiment.base_text,
@@ -508,6 +702,83 @@ def check_experiment(definition: ModelDefinition[Any], experiment: Experiment) -
         message if count == len(cases) else f"{message} ({count} of {len(cases)} cases)"
         for message, count in found.items()
     )
+
+
+def _cell_configuration(
+    definition: ModelDefinition[Any], experiment: Experiment, cell: int
+) -> dict[str, Any] | str:
+    """Return the resolved configuration of the base with a cell, before any condition.
+
+    Returns the first line of the error report instead when it is not a valid
+    configuration.
+    """
+    if not experiment.settings.grid:
+        return {}
+    cell_settings, _, *rest = experiment.overrides(
+        cell, next(iter(experiment.settings.conditions)), experiment.seeds[0]
+    )
+    try:
+        loaded = definition.parse(
+            experiment.base_text,
+            origin=f"{experiment.base_path} [cell {cell}]",
+            base_dir=experiment.base_path.parent,
+            overrides=(cell_settings, *rest),
+        )
+    except (ConfigError, PluginError) as error:
+        return str(error).splitlines()[0]
+    return loaded.resolved()
+
+
+def _replacements(
+    experiment: Experiment, cell: int, condition: str, before: dict[str, Any] | str
+) -> tuple[list[str], list[str]]:
+    """Find the components of a cell that a condition replaces (ADR-0025).
+
+    For every setting of the grid, the outermost component above it whose type the
+    condition writes is compared with the component in effect before the condition. A
+    replacement by another type is reported as a warning: the setting of the grid has no
+    effect in that condition. The same type written again as a short form is an error.
+
+    Returns
+    -------
+    tuple of (list of str, list of str)
+        Warnings and errors.
+    """
+    settings = experiment.settings.conditions[condition]
+    replaced: dict[tuple[str, str, str], list[str]] = {}
+    problems: list[str] = []
+    for path in experiment.cell_settings(cell):
+        segments = path.split(".")
+        for depth in range(1, len(segments)):
+            outer = ".".join(segments[:depth])
+            written = _written_type(settings, outer)
+            if written is None:
+                continue
+            new, short = written
+            if isinstance(before, str):
+                problems.append(
+                    f"{experiment.describe_case(cell, condition)}: cannot tell whether the "
+                    f"condition replaces {outer}, since the base with the values of the grid "
+                    f"is not a valid configuration ({before})"
+                )
+                break
+            old = _component_type(before, outer)
+            if old is not None and new != old:
+                replaced.setdefault((outer, old, new), []).append(path)
+                break
+            if short:
+                problems.append(
+                    f"condition {condition!r} sets {outer}: {new}, and the grid varies {path} "
+                    "inside it: set it in one place only"
+                )
+                break
+    notes = [
+        f"in condition {condition!r}, {outer} {old} is replaced by {new}: the grid "
+        f"{'settings' if len(paths) > 1 else 'setting'} {', '.join(paths)} "
+        f"{'have' if len(paths) > 1 else 'has'} no effect there"
+        for (outer, old, new), paths in replaced.items()
+    ]
+    return notes, list(dict.fromkeys(problems))
 
 
 # --------------------------------------------------------------------------- running
@@ -836,13 +1107,13 @@ def _write_runs(
     rows: list[list[str]] = []
     for outcome in outcomes:
         run = outcome.run
-        cell = experiment.cells[run.cell]
+        cell = experiment.cell_labels(run.cell)
         headline = outcome.headline or ("",) * len(definition.headline)
         rows.append(
             [
                 run.run_id,
                 str(run.cell),
-                *(_show(cell[name]) for name in grid),
+                *(cell[name] for name in grid),
                 run.condition,
                 str(run.repetition),
                 str(run.seed),
@@ -927,10 +1198,7 @@ def _manifest(
         "plan": {
             "seeds": list(experiment.seeds),
             "conditions": list(settings.conditions),
-            "grid": {
-                path: [_jsonable(value) for value in values]
-                for path, values in settings.grid.items()
-            },
+            "grid": {name: _axis_json(axis) for name, axis in settings.grid.items()},
             "cells": len(experiment.cells),
             "runs": len(plan),
             "order": "cell, repetition, condition",
@@ -945,6 +1213,16 @@ def _manifest(
         },
         "warnings": list(warnings),
     }
+
+
+def _axis_json(axis: GridAxis) -> Any:
+    """Return the values of an axis of the grid, for the manifest."""
+    if isinstance(axis, LinkedValues):
+        return {
+            "set": [_jsonable(group) for group in axis.groups],
+            "labels": [axis.label(index) for index in range(len(axis.groups))],
+        }
+    return [_jsonable(value) for value in axis]
 
 
 def _jsonable(value: Any) -> Any:

@@ -1,6 +1,8 @@
 # ADR-0024: Analysis of experiments: paired differences, intervals, curves and figures
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-0025 (metric kind `PeriodChange`; table `cells`
+  and figures across cells; positions of the axes of figures rounded so that files stay
+  identical)
 - **Date:** 2026-12-09
 - **Amends:** ADR-0008 (scipy and matplotlib become dependencies), ADR-0016 (command
   `gasp-sim analyze`; metrics in `ModelDefinition`), ADR-0017 (column `climate_updates` in

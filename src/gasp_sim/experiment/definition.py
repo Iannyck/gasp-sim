@@ -72,6 +72,9 @@ class ModelDefinition[S: RunSettings]:
         metrics, every headline value is one.
     primary_metric : str or None
         Metric of the curves and distributions drawn first; by default the first metric.
+    cell_metrics : tuple of str
+        Metrics compared across the cells of a grid (table ``cells`` and the figures across
+        cells, ADR-0025); each gives one value per run. By default the primary metric.
 
     Raises
     ------
@@ -79,7 +82,8 @@ class ModelDefinition[S: RunSettings]:
         If a headline value does not name a column of a summary of the whole run, or a
         metric is invalid: its name is not unique or not made of lowercase letters, digits
         and ``_``, it reads a summary the model does not have, or the primary metric is
-        not one of the metrics.
+        not one of the metrics, or a metric across cells is not a metric with one value
+        per run.
     """
 
     name: str
@@ -93,6 +97,7 @@ class ModelDefinition[S: RunSettings]:
     checks: Callable[[LoadedConfig[S]], Sequence[ConfigIssue]] | None = None
     metrics: tuple[Metric, ...] = ()
     primary_metric: str | None = None
+    cell_metrics: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         """Check the headline values and the metrics against the summaries."""
@@ -134,6 +139,13 @@ class ModelDefinition[S: RunSettings]:
                 f"Primary metric {self.primary_metric!r} of model {self.name!r} is not one of "
                 "its metrics."
             )
+        grouped = {metric.name for metric in self.metrics if getattr(metric, "group", None)}
+        for name in self.cell_metrics:
+            if name not in names or name in grouped:
+                raise ValueError(
+                    f"Metric across cells {name!r} of model {self.name!r} is not one of its "
+                    "metrics with one value per run."
+                )
 
     def analysis_metrics(self) -> tuple[Metric, ...]:
         """Return the metrics of the analysis: those declared, or else the headline values."""
@@ -150,6 +162,13 @@ class ModelDefinition[S: RunSettings]:
             return self.primary_metric
         metrics = self.analysis_metrics()
         return metrics[0].name if metrics else None
+
+    def across_cells(self) -> tuple[str, ...]:
+        """Return the metrics compared across cells: those declared, or the primary one."""
+        if self.cell_metrics:
+            return self.cell_metrics
+        primary = self.primary()
+        return () if primary is None else (primary,)
 
     def new_registry(self) -> Registry:
         """Return a registry with the built-in components and the installed plugins.

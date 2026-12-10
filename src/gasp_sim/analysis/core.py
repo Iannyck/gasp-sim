@@ -203,6 +203,7 @@ class AnalysisResult:
     paired: tuple[PairedRow, ...]
     curves: tuple[CurveRow, ...]
     positions: Mapping[str, Mapping[str, float]]
+    across_cells: tuple[str, ...] = ()
 
 
 type _Values = dict[str, dict[str, dict[str, float | None]]]
@@ -215,6 +216,7 @@ def analyze(
     *,
     baseline: str | None = None,
     warmup_hours: float = 0.0,
+    across_cells: Sequence[str] = (),
 ) -> AnalysisResult:
     """Compare the conditions of an experiment.
 
@@ -230,6 +232,9 @@ def analyze(
         Condition the others are compared with; by default the first one.
     warmup_hours : float
         Working hours excluded from the start of every run by metrics per window.
+    across_cells : sequence of str
+        Metrics compared across the cells of the grid (ADR-0025), each with one value per
+        run; kept in the result for the table ``cells`` and its figures.
 
     Raises
     ------
@@ -248,6 +253,9 @@ def analyze(
         )
     if warmup_hours < 0:
         raise AnalysisError(f"the warm-up must be at least 0 hours, got {warmup_hours:g}")
+    unknown = [name for name in across_cells if name not in {metric.name for metric in metrics}]
+    if unknown:
+        raise AnalysisError(f"metrics across cells are not metrics: {', '.join(unknown)}")
     completed = [run for run in design.runs if run.completed]
     values = _values(completed, tables, metrics, warmup_hours)
     positions = _positions(completed, tables, metrics)
@@ -279,6 +287,7 @@ def analyze(
         paired=_paired(design, chosen, metrics, groups, values),
         curves=_curves(design, chosen, completed, tables, metrics, warmup_hours),
         positions=positions,
+        across_cells=tuple(across_cells),
     )
 
 
