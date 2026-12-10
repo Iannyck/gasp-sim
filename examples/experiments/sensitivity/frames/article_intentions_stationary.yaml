@@ -1,0 +1,10 @@
+# Frame AI of the sensitivity analyses (step 7c2): the setting of the article with the
+# default speech model "intentions" (as in examples/configs/article_intentions.yaml),
+# except that members start from the stationary state of their intentions (ADR-0025).
+# With an empty start, nobody has anything to say at the first consultation and the
+# participation of the first cycle is 0, which hides the early decline that the
+# explorations measure.
+
+preset: [article, intentions]
+seed: 42
+initial_intentions: stationary

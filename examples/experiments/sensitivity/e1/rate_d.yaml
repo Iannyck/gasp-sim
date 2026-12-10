@@ -1,0 +1,33 @@
+# Step 7c2, E1: rate of the intentions of every type.
+# Frame D: the defaults of the simulator (10 days), stationary start.
+#
+# The same rate for the six types (0.5 per working hour by default), intercept
+# unchanged: the total effect, which also moves how often the average member
+# speaks (from about 12 % of consultations at 0.1 to 50 % at 1.0).
+#
+# Seeds 1 to 100, paired across conditions and cells. Results of the model under its
+# assumptions, not empirical findings (see the README of this folder).
+#
+#   uv run gasp-sim experiment examples/experiments/sensitivity/e1/rate_d.yaml
+#   uv run gasp-sim analyze results/e1_rate_d-<date>-<time>
+
+name: e1_rate_d
+base: ../frames/default_stationary.yaml
+seeds: {first: 1, count: 100}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp: {}                  # the base as it is: GASP
+
+grid:
+  rate:
+    labels: ["0.1", "0.25", "0.5", "1.0"]
+    set:
+      - {message_types.help_request.source.per_hour: 0.1, message_types.disagreement.source.per_hour: 0.1, message_types.question.source.per_hour: 0.1, message_types.help_response.source.per_hour: 0.1, message_types.status_update.source.per_hour: 0.1, message_types.socio_emotional.source.per_hour: 0.1}
+      - {message_types.help_request.source.per_hour: 0.25, message_types.disagreement.source.per_hour: 0.25, message_types.question.source.per_hour: 0.25, message_types.help_response.source.per_hour: 0.25, message_types.status_update.source.per_hour: 0.25, message_types.socio_emotional.source.per_hour: 0.25}
+      - {message_types.help_request.source.per_hour: 0.5, message_types.disagreement.source.per_hour: 0.5, message_types.question.source.per_hour: 0.5, message_types.help_response.source.per_hour: 0.5, message_types.status_update.source.per_hour: 0.5, message_types.socio_emotional.source.per_hour: 0.5}
+      - {message_types.help_request.source.per_hour: 1.0, message_types.disagreement.source.per_hour: 1.0, message_types.question.source.per_hour: 1.0, message_types.help_response.source.per_hour: 1.0, message_types.status_update.source.per_hour: 1.0, message_types.socio_emotional.source.per_hour: 1.0}
+
+# One window per cycle of 30 minutes; no warm-up: the early decline is measured.
+recording: {window_hours: 0.5}
+analysis: {baseline: control, warmup_hours: 0}

@@ -1,0 +1,29 @@
+# Step 7c2, E2: decline in the control condition.
+# Frame A: the preset 'article' (speech model single_type).
+#
+# Map of the decline of participation (first cycle minus the last fifth of the run)
+# over the strength of the feedback of the climate and its inertia. fear_risk_weight
+# has no effect with the article's single type (risk 0). The GASP condition gives
+# the map of the gain at no extra cost.
+#
+# Seeds 1 to 100, paired across conditions and cells. Results of the model under its
+# assumptions, not empirical findings (see the README of this folder).
+#
+#   uv run gasp-sim experiment examples/experiments/sensitivity/e2/decline_map_a.yaml
+#   uv run gasp-sim analyze results/e2_decline_map_a-<date>-<time>
+
+name: e2_decline_map_a
+base: ../../../configs/article.yaml
+seeds: {first: 1, count: 100}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp: {}                  # the base as it is: GASP
+
+grid:
+  expression.climate_weight: [0.0, 1.0, 2.0, 3.0, 4.0]
+  climate_rule.inertia_hours: [0.25, 0.5, 1.0, 2.0, 4.0]
+
+# One window per cycle of 30 minutes; no warm-up: the early decline is measured.
+recording: {window_hours: 0.5}
+analysis: {baseline: control, warmup_hours: 0}

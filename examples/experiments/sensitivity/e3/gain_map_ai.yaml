@@ -1,0 +1,29 @@
+# Step 7c2, E3: gain of GASP over the control condition.
+# Frame AI: the setting of the article with the speech model 'intentions', stationary start.
+#
+# Map of the paired gain of participation over the threshold of the dog and the
+# weight of courage, to see where it comes near the +0.35 of the article. No
+# value is chosen from it (no calibration). A threshold of 1 (the dog is sad
+# unless everyone wrote) and weights above 0.5 are there to situate the map.
+#
+# Seeds 1 to 100, paired across conditions and cells. Results of the model under its
+# assumptions, not empirical findings (see the README of this folder).
+#
+#   uv run gasp-sim experiment examples/experiments/sensitivity/e3/gain_map_ai.yaml
+#   uv run gasp-sim analyze results/e3_gain_map_ai-<date>-<time>
+
+name: e3_gain_map_ai
+base: ../frames/article_intentions_stationary.yaml
+seeds: {first: 1, count: 100}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp: {}                  # the base as it is: GASP
+
+grid:
+  proxy.trigger.threshold: [0.25, 0.5, 0.75, 1.0]
+  reactions.courage.weight: [0.1, 0.2, 0.4, 0.6, 0.8, 1.0]
+
+# One window per cycle of 30 minutes; no warm-up: the early decline is measured.
+recording: {window_hours: 0.5}
+analysis: {baseline: control, warmup_hours: 0}

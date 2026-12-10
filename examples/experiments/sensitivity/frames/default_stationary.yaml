@@ -1,0 +1,24 @@
+# Frame D of the sensitivity analyses (step 7c2): the defaults of the simulator, as in
+# examples/configs/default.yaml, except that members start from the stationary state of
+# their intentions (ADR-0025). With an empty start, nobody has anything to say at the
+# first consultation and the participation of the first cycle is 0, which hides the early
+# decline that the explorations measure. The default of the simulator is not changed.
+#
+# The speech model is given by its preset ("intentions", the default) and the components
+# are named, with their default values: a setting changed by the grid of an experiment
+# (such as expression.climate_weight or message_types.question.social_risk) is merged into
+# what the file or a preset wrote, not into the defaults of the simulator (ADR-0018,
+# ADR-0021). The resolved configuration is that of default.yaml, apart from the start.
+
+preset: intentions
+seed: 42
+days: 10
+initial_intentions: stationary
+
+rhythm: synchronous
+reading: recent
+perception: individual_memory
+climate_rule: ema
+personality: big_five
+proxy: {type: gasp, trigger: silence}
+reactions: {courage: climate, reinforcement: climate}

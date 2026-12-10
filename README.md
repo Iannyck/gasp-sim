@@ -210,6 +210,15 @@ the configuration, each member starts with the intentions of a team that has bee
 for a while (the stationary state of its intentions, in a neutral climate), so that the
 start of a run is not a rise from silence.
 
+### Sensitivity analyses
+
+[`examples/experiments/sensitivity`](examples/experiments/sensitivity/README.md) holds the
+experiment files of a first set of sensitivity analyses: one setting at a time around
+three frames (the setting of the article, the same with the default speech model, the
+defaults of the simulator), and maps of the decline of participation and of the gain of
+GASP over two settings. Their report, with what the results of the model depend on, is
+[`docs/explorations/sensitivity-analyses.md`](docs/explorations/sensitivity-analyses.md).
+
 An example model for developers, with no scientific value, shows the engine on its own:
 see [`examples/toy_chatter`](examples/toy_chatter/README.md).
 

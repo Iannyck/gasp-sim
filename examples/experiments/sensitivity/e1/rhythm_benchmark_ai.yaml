@@ -1,0 +1,30 @@
+# Step 7c2, E1: period of the consultations, benchmark kept.
+# Frame AI: the setting of the article with the speech model 'intentions', stationary start.
+#
+# As rhythm_ai.yaml, with the intercept that keeps the benchmark of
+# 38 % of consultations with speech (-1.43 at 1 h).
+#
+# Seeds 1 to 100, paired across conditions and cells. Results of the model under its
+# assumptions, not empirical findings (see the README of this folder).
+#
+#   uv run gasp-sim experiment examples/experiments/sensitivity/e1/rhythm_benchmark_ai.yaml
+#   uv run gasp-sim analyze results/e1_rhythm_benchmark_ai-<date>-<time>
+
+name: e1_rhythm_benchmark_ai
+base: ../frames/article_intentions_stationary.yaml
+seeds: {first: 1, count: 100}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp: {}                  # the base as it is: GASP
+
+grid:
+  period:
+    labels: ["30 min", "1 h"]
+    set:
+      - {rhythm.period_hours: 0.5, participation_window_hours: 0.5, reading.hours: 0.5, proxy.trigger.window_hours: 0.5, proxy.celebrating_hours: 0.5, expression.intercept: -1.27}
+      - {rhythm.period_hours: 1.0, participation_window_hours: 1.0, reading.hours: 1.0, proxy.trigger.window_hours: 1.0, proxy.celebrating_hours: 1.0, expression.intercept: -1.43}
+
+# One window per cycle of 30 minutes; no warm-up: the early decline is measured.
+recording: {window_hours: 0.5}
+analysis: {baseline: control, warmup_hours: 0}
