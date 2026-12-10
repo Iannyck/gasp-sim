@@ -1,0 +1,41 @@
+# Step 7c2, E1: profile of the social risks of the message types.
+# Frame AI: the setting of the article with the speech model 'intentions', stationary start.
+#
+# Four profiles with the same mean risk (0.55), which differ only by the spread
+# between types, in the order help_request, disagreement, question,
+# help_response, status_update, socio_emotional:
+#   current  1.0, 1.0, 0.6, 0.3, 0.3, 0.1 (the defaults)
+#   uniform  0.55 for every type (no difference between types)
+#   flatter  0.8, 0.8, 0.6, 0.4, 0.4, 0.3
+#   steeper  1.0, 1.0, 0.9, 0.2, 0.2, 0.0
+# Read the mean social risk of the messages expressed next to the number of
+# messages ('riskier or just more?'). The intercept is unchanged: the benchmark
+# intercepts of the four profiles are within 0.02 of each other (-1.25 to -1.29).
+#
+# Seeds 1 to 100, paired across conditions and cells. Results of the model under its
+# assumptions, not empirical findings (see the README of this folder).
+#
+#   uv run gasp-sim experiment examples/experiments/sensitivity/e1/risk_profile_ai.yaml
+#   uv run gasp-sim analyze results/e1_risk_profile_ai-<date>-<time>
+
+name: e1_risk_profile_ai
+base: ../frames/article_intentions_stationary.yaml
+seeds: {first: 1, count: 100}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp_climate: {}          # GASP, courage on the climate (the frame's)
+  gasp_fear: {reactions: {courage: {type: fear, weight: 0.4}}}   # GASP, courage on the fear of isolation (equivalent weight, ADR-0022)
+
+grid:
+  risk_profile:
+    labels: ["current", "uniform", "flatter", "steeper"]
+    set:
+      - {message_types.help_request.social_risk: 1.0, message_types.disagreement.social_risk: 1.0, message_types.question.social_risk: 0.6, message_types.help_response.social_risk: 0.3, message_types.status_update.social_risk: 0.3, message_types.socio_emotional.social_risk: 0.1}
+      - {message_types.help_request.social_risk: 0.55, message_types.disagreement.social_risk: 0.55, message_types.question.social_risk: 0.55, message_types.help_response.social_risk: 0.55, message_types.status_update.social_risk: 0.55, message_types.socio_emotional.social_risk: 0.55}
+      - {message_types.help_request.social_risk: 0.8, message_types.disagreement.social_risk: 0.8, message_types.question.social_risk: 0.6, message_types.help_response.social_risk: 0.4, message_types.status_update.social_risk: 0.4, message_types.socio_emotional.social_risk: 0.3}
+      - {message_types.help_request.social_risk: 1.0, message_types.disagreement.social_risk: 1.0, message_types.question.social_risk: 0.9, message_types.help_response.social_risk: 0.2, message_types.status_update.social_risk: 0.2, message_types.socio_emotional.social_risk: 0.0}
+
+# One window per cycle of 30 minutes; no warm-up: the early decline is measured.
+recording: {window_hours: 0.5}
+analysis: {baseline: control, warmup_hours: 0}

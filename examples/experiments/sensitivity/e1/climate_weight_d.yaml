@@ -1,0 +1,27 @@
+# Step 7c2, E1: strength of the feedback of the climate.
+# Frame D: the defaults of the simulator (10 days), stationary start.
+#
+# How strongly the perceived climate moves the probability of speaking
+# (expression.climate_weight, 2 by default). With 0 there is no feedback, so no
+# spiral is expected: a check of the mechanism as much as a sensitivity.
+#
+# Seeds 1 to 100, paired across conditions and cells. Results of the model under its
+# assumptions, not empirical findings (see the README of this folder).
+#
+#   uv run gasp-sim experiment examples/experiments/sensitivity/e1/climate_weight_d.yaml
+#   uv run gasp-sim analyze results/e1_climate_weight_d-<date>-<time>
+
+name: e1_climate_weight_d
+base: ../frames/default_stationary.yaml
+seeds: {first: 1, count: 100}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp: {}                  # the base as it is: GASP
+
+grid:
+  expression.climate_weight: [0.0, 1.0, 2.0, 3.0, 4.0]
+
+# One window per cycle of 30 minutes; no warm-up: the early decline is measured.
+recording: {window_hours: 0.5}
+analysis: {baseline: control, warmup_hours: 0}

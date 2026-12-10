@@ -1,0 +1,32 @@
+# Step 7c2, E1: rate of the intentions, benchmark kept.
+# Frame AI: the setting of the article with the speech model 'intentions', stationary start.
+#
+# The same rate for the six types, with the intercept that keeps the benchmark of
+# 38 % of consultations with speech. At 0.1 per hour the benchmark cannot be
+# reached (members rarely have anything new to say), so 0.1 is left out here.
+#
+# Seeds 1 to 100, paired across conditions and cells. Results of the model under its
+# assumptions, not empirical findings (see the README of this folder).
+#
+#   uv run gasp-sim experiment examples/experiments/sensitivity/e1/rate_benchmark_ai.yaml
+#   uv run gasp-sim analyze results/e1_rate_benchmark_ai-<date>-<time>
+
+name: e1_rate_benchmark_ai
+base: ../frames/article_intentions_stationary.yaml
+seeds: {first: 1, count: 100}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp: {}                  # the base as it is: GASP
+
+grid:
+  rate:
+    labels: ["0.25", "0.5", "1.0"]
+    set:
+      - {message_types.help_request.source.per_hour: 0.25, message_types.disagreement.source.per_hour: 0.25, message_types.question.source.per_hour: 0.25, message_types.help_response.source.per_hour: 0.25, message_types.status_update.source.per_hour: 0.25, message_types.socio_emotional.source.per_hour: 0.25, expression.intercept: -0.37}
+      - {message_types.help_request.source.per_hour: 0.5, message_types.disagreement.source.per_hour: 0.5, message_types.question.source.per_hour: 0.5, message_types.help_response.source.per_hour: 0.5, message_types.status_update.source.per_hour: 0.5, message_types.socio_emotional.source.per_hour: 0.5, expression.intercept: -1.27}
+      - {message_types.help_request.source.per_hour: 1.0, message_types.disagreement.source.per_hour: 1.0, message_types.question.source.per_hour: 1.0, message_types.help_response.source.per_hour: 1.0, message_types.status_update.source.per_hour: 1.0, message_types.socio_emotional.source.per_hour: 1.0, expression.intercept: -1.74}
+
+# One window per cycle of 30 minutes; no warm-up: the early decline is measured.
+recording: {window_hours: 0.5}
+analysis: {baseline: control, warmup_hours: 0}

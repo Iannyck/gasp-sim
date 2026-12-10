@@ -1,0 +1,26 @@
+# Step 7c2, E1: inertia of the climate.
+# Frame D: the defaults of the simulator (10 days), stationary start.
+#
+# Working hours after which half of the former climate has been replaced by
+# what was observed (0.5 h in the setting of the article, 16 h by default).
+#
+# Seeds 1 to 100, paired across conditions and cells. Results of the model under its
+# assumptions, not empirical findings (see the README of this folder).
+#
+#   uv run gasp-sim experiment examples/experiments/sensitivity/e1/inertia_d.yaml
+#   uv run gasp-sim analyze results/e1_inertia_d-<date>-<time>
+
+name: e1_inertia_d
+base: ../frames/default_stationary.yaml
+seeds: {first: 1, count: 100}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp: {}                  # the base as it is: GASP
+
+grid:
+  climate_rule.inertia_hours: [4.0, 8.0, 16.0, 32.0, 64.0]
+
+# One window per cycle of 30 minutes; no warm-up: the early decline is measured.
+recording: {window_hours: 0.5}
+analysis: {baseline: control, warmup_hours: 0}

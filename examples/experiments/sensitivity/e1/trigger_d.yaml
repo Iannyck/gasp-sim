@@ -1,0 +1,36 @@
+# Step 7c2, E1: when the dog becomes sad.
+# Frame D: the defaults of the simulator (10 days), stationary start.
+#
+# The two readings of the article (ADR-0019): a silence of the whole channel
+# (silence_hours; 0.5 h by default) or a participation below a threshold over the
+# last 30 minutes. In the control condition the proxy is absent, so the trigger has
+# no effect there (reported as a warning).
+#
+# Seeds 1 to 100, paired across conditions and cells. Results of the model under its
+# assumptions, not empirical findings (see the README of this folder).
+#
+#   uv run gasp-sim experiment examples/experiments/sensitivity/e1/trigger_d.yaml
+#   uv run gasp-sim analyze results/e1_trigger_d-<date>-<time>
+
+name: e1_trigger_d
+base: ../frames/default_stationary.yaml
+seeds: {first: 1, count: 100}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp: {}                  # the base as it is: GASP
+
+grid:
+  trigger:
+    labels: ["silence 0.5 h", "silence 1 h", "silence 2 h", "participation 0.25", "participation 0.5", "participation 0.75"]
+    set:
+      - {proxy.trigger: {type: silence, silence_hours: 0.5}}
+      - {proxy.trigger: {type: silence, silence_hours: 1.0}}
+      - {proxy.trigger: {type: silence, silence_hours: 2.0}}
+      - {proxy.trigger: {type: participation, threshold: 0.25}}
+      - {proxy.trigger: {type: participation, threshold: 0.5}}
+      - {proxy.trigger: {type: participation, threshold: 0.75}}
+
+# One window per cycle of 30 minutes; no warm-up: the early decline is measured.
+recording: {window_hours: 0.5}
+analysis: {baseline: control, warmup_hours: 0}

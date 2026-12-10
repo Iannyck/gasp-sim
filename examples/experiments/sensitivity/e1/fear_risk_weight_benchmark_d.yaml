@@ -1,0 +1,36 @@
+# Step 7c2, E1: weight of fear of isolation x social risk, benchmark kept.
+# Frame D: the defaults of the simulator (10 days), stationary start.
+#
+# fear_risk_weight with the intercept that keeps the benchmark of 38 % of
+# consultations with speech for the average member (ADR-0022): the effect of the
+# parameter at an equal level of speech. Intercepts computed exactly from the
+# stationary state of the intentions, as in tests/model/test_speech_baseline.py.
+#
+# Seeds 1 to 100, paired across conditions and cells. Results of the model under its
+# assumptions, not empirical findings (see the README of this folder).
+#
+#   uv run gasp-sim experiment examples/experiments/sensitivity/e1/fear_risk_weight_benchmark_d.yaml
+#   uv run gasp-sim analyze results/e1_fear_risk_weight_benchmark_d-<date>-<time>
+
+name: e1_fear_risk_weight_benchmark_d
+base: ../frames/default_stationary.yaml
+seeds: {first: 1, count: 100}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp_climate: {}          # GASP, courage on the climate (the frame's)
+  gasp_fear: {reactions: {courage: {type: fear, weight: 0.8}}}   # GASP, courage on the fear of isolation (equivalent weight, ADR-0022)
+
+grid:
+  fear_risk_weight:
+    labels: ["0.0", "1.0", "2.0", "3.0", "4.0"]
+    set:
+      - {expression.fear_risk_weight: 0.0, expression.intercept: -1.8}
+      - {expression.fear_risk_weight: 1.0, expression.intercept: -1.53}
+      - {expression.fear_risk_weight: 2.0, expression.intercept: -1.27}
+      - {expression.fear_risk_weight: 3.0, expression.intercept: -1.03}
+      - {expression.fear_risk_weight: 4.0, expression.intercept: -0.81}
+
+# One window per cycle of 30 minutes; no warm-up: the early decline is measured.
+recording: {window_hours: 0.5}
+analysis: {baseline: control, warmup_hours: 0}

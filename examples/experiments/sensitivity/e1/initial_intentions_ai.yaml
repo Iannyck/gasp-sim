@@ -1,0 +1,28 @@
+# Step 7c2, E1: intentions pending at the start.
+# Frame AI: the setting of the article with the speech model 'intentions', stationary start.
+#
+# empty (the default of the simulator: nobody has anything to say at the first
+# consultation) or stationary (each member starts from the stationary state of
+# their intentions, ADR-0025). With empty, the decline of participation is
+# negative by construction (the first cycle is 0).
+#
+# Seeds 1 to 100, paired across conditions and cells. Results of the model under its
+# assumptions, not empirical findings (see the README of this folder).
+#
+#   uv run gasp-sim experiment examples/experiments/sensitivity/e1/initial_intentions_ai.yaml
+#   uv run gasp-sim analyze results/e1_initial_intentions_ai-<date>-<time>
+
+name: e1_initial_intentions_ai
+base: ../frames/article_intentions_stationary.yaml
+seeds: {first: 1, count: 100}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp: {}                  # the base as it is: GASP
+
+grid:
+  initial_intentions: [empty, stationary]
+
+# One window per cycle of 30 minutes; no warm-up: the early decline is measured.
+recording: {window_hours: 0.5}
+analysis: {baseline: control, warmup_hours: 0}

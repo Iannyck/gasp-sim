@@ -1,0 +1,33 @@
+# Step 7c2, E1: lifetime of the intentions of every type.
+# Frame D: the defaults of the simulator (10 days), stationary start.
+#
+# The same lifetime for the six types (2 working hours by default), intercept
+# unchanged: the total effect, which also moves how often the average member
+# speaks (from about 18 % of consultations at 0.5 h to 44 % at 4 h).
+#
+# Seeds 1 to 100, paired across conditions and cells. Results of the model under its
+# assumptions, not empirical findings (see the README of this folder).
+#
+#   uv run gasp-sim experiment examples/experiments/sensitivity/e1/lifetime_d.yaml
+#   uv run gasp-sim analyze results/e1_lifetime_d-<date>-<time>
+
+name: e1_lifetime_d
+base: ../frames/default_stationary.yaml
+seeds: {first: 1, count: 100}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp: {}                  # the base as it is: GASP
+
+grid:
+  lifetime:
+    labels: ["0.5 h", "1.0 h", "2.0 h", "4.0 h"]
+    set:
+      - {message_types.help_request.lifetime.hours: 0.5, message_types.disagreement.lifetime.hours: 0.5, message_types.question.lifetime.hours: 0.5, message_types.help_response.lifetime.hours: 0.5, message_types.status_update.lifetime.hours: 0.5, message_types.socio_emotional.lifetime.hours: 0.5}
+      - {message_types.help_request.lifetime.hours: 1.0, message_types.disagreement.lifetime.hours: 1.0, message_types.question.lifetime.hours: 1.0, message_types.help_response.lifetime.hours: 1.0, message_types.status_update.lifetime.hours: 1.0, message_types.socio_emotional.lifetime.hours: 1.0}
+      - {message_types.help_request.lifetime.hours: 2.0, message_types.disagreement.lifetime.hours: 2.0, message_types.question.lifetime.hours: 2.0, message_types.help_response.lifetime.hours: 2.0, message_types.status_update.lifetime.hours: 2.0, message_types.socio_emotional.lifetime.hours: 2.0}
+      - {message_types.help_request.lifetime.hours: 4.0, message_types.disagreement.lifetime.hours: 4.0, message_types.question.lifetime.hours: 4.0, message_types.help_response.lifetime.hours: 4.0, message_types.status_update.lifetime.hours: 4.0, message_types.socio_emotional.lifetime.hours: 4.0}
+
+# One window per cycle of 30 minutes; no warm-up: the early decline is measured.
+recording: {window_hours: 0.5}
+analysis: {baseline: control, warmup_hours: 0}

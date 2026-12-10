@@ -9,6 +9,12 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A first set of sensitivity analyses (step 7c2): 33 experiment files in
+  `examples/experiments/sensitivity/` (one setting at a time around three frames, maps of
+  the decline of participation and of the gain of GASP), with a README, two base files of
+  frames that start from the stationary state of the intentions, and the report
+  `docs/explorations/sensitivity-analyses.md` (a new section of the documentation,
+  "Explorations"). No setting of the simulator is changed.
 - Tools for sensitivity analyses (ADR-0025):
   - axes of linked values in the grid of an experiment: a named axis whose values are
     groups of settings that vary together (`set`, optional `labels`); its column in

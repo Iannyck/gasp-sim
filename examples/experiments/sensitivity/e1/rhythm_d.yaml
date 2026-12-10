@@ -1,0 +1,34 @@
+# Step 7c2, E1: period of the consultations.
+# Frame D: the defaults of the simulator (10 days), stationary start.
+#
+# Members consult every 30 minutes or every hour. The windows that follow the
+# rhythm change with it: participation, reading, trigger of the dog and its
+# celebration. The inertia of the climate and the length of the run stay in
+# working hours (ODD 2.7), so 50 hours are 100 or 50 consultations.
+# Intercept unchanged: at 1 h the average member speaks at about 42 % of
+# consultations instead of 38 %, since more is waiting at each one.
+#
+# Seeds 1 to 100, paired across conditions and cells. Results of the model under its
+# assumptions, not empirical findings (see the README of this folder).
+#
+#   uv run gasp-sim experiment examples/experiments/sensitivity/e1/rhythm_d.yaml
+#   uv run gasp-sim analyze results/e1_rhythm_d-<date>-<time>
+
+name: e1_rhythm_d
+base: ../frames/default_stationary.yaml
+seeds: {first: 1, count: 100}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp: {}                  # the base as it is: GASP
+
+grid:
+  period:
+    labels: ["30 min", "1 h"]
+    set:
+      - {rhythm.period_hours: 0.5, participation_window_hours: 0.5, reading.hours: 0.5, proxy.trigger.silence_hours: 0.5, proxy.celebrating_hours: 0.5}
+      - {rhythm.period_hours: 1.0, participation_window_hours: 1.0, reading.hours: 1.0, proxy.trigger.silence_hours: 1.0, proxy.celebrating_hours: 1.0}
+
+# One window per cycle of 30 minutes; no warm-up: the early decline is measured.
+recording: {window_hours: 0.5}
+analysis: {baseline: control, warmup_hours: 0}

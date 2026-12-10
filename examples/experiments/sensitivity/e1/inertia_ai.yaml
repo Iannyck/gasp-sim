@@ -1,0 +1,26 @@
+# Step 7c2, E1: inertia of the climate.
+# Frame AI: the setting of the article with the speech model 'intentions', stationary start.
+#
+# Working hours after which half of the former climate has been replaced by
+# what was observed (0.5 h in the setting of the article, 16 h by default).
+#
+# Seeds 1 to 100, paired across conditions and cells. Results of the model under its
+# assumptions, not empirical findings (see the README of this folder).
+#
+#   uv run gasp-sim experiment examples/experiments/sensitivity/e1/inertia_ai.yaml
+#   uv run gasp-sim analyze results/e1_inertia_ai-<date>-<time>
+
+name: e1_inertia_ai
+base: ../frames/article_intentions_stationary.yaml
+seeds: {first: 1, count: 100}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp: {}                  # the base as it is: GASP
+
+grid:
+  climate_rule.inertia_hours: [0.25, 0.5, 1.0, 2.0, 4.0]
+
+# One window per cycle of 30 minutes; no warm-up: the early decline is measured.
+recording: {window_hours: 0.5}
+analysis: {baseline: control, warmup_hours: 0}

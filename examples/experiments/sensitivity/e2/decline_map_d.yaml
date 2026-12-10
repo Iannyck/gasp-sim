@@ -1,0 +1,37 @@
+# Step 7c2, E2: decline in the control condition.
+# Frame D: the defaults of the simulator (10 days), stationary start.
+#
+# Map of the decline of participation (first cycle minus the last fifth of the
+# run) over the strength of the feedback of the climate and the weight of fear
+# of isolation x social risk; the intercept keeps the benchmark of 38 % of
+# consultations with speech in every cell. The GASP condition gives the map of
+# the gain at no extra cost.
+#
+# Seeds 1 to 100, paired across conditions and cells. Results of the model under its
+# assumptions, not empirical findings (see the README of this folder).
+#
+#   uv run gasp-sim experiment examples/experiments/sensitivity/e2/decline_map_d.yaml
+#   uv run gasp-sim analyze results/e2_decline_map_d-<date>-<time>
+
+name: e2_decline_map_d
+base: ../frames/default_stationary.yaml
+seeds: {first: 1, count: 100}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp: {}                  # the base as it is: GASP
+
+grid:
+  expression.climate_weight: [0.0, 1.0, 2.0, 3.0, 4.0]
+  fear_risk_weight:
+    labels: ["0.0", "1.0", "2.0", "3.0", "4.0"]
+    set:
+      - {expression.fear_risk_weight: 0.0, expression.intercept: -1.8}
+      - {expression.fear_risk_weight: 1.0, expression.intercept: -1.53}
+      - {expression.fear_risk_weight: 2.0, expression.intercept: -1.27}
+      - {expression.fear_risk_weight: 3.0, expression.intercept: -1.03}
+      - {expression.fear_risk_weight: 4.0, expression.intercept: -0.81}
+
+# One window per cycle of 30 minutes; no warm-up: the early decline is measured.
+recording: {window_hours: 0.5}
+analysis: {baseline: control, warmup_hours: 0}
