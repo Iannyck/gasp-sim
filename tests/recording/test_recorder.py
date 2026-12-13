@@ -240,6 +240,12 @@ def test_saved_configuration_loads_back(tmp_path: Path) -> None:
     assert parse_config(text, Settings, Registry()).config == loaded.config
 
 
+def test_saved_configuration_has_unix_line_endings(tmp_path: Path) -> None:
+    # Written in text mode, the file would get "\r\n" on Windows and differ by system.
+    recorder = record(tmp_path, "recording: {window_hours: 2}\n")
+    assert b"\r" not in (recorder.path / "config.yaml").read_bytes()
+
+
 def test_configuration_warnings_are_in_the_manifest(tmp_path: Path) -> None:
     recorder = record(tmp_path, "recording: {window_hours: 1.03}\n")
     assert manifest(recorder)["configuration"]["warnings"] == [

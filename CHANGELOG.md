@@ -9,6 +9,8 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Continuous integration also runs the tests on Windows (Python 3.14), as decided for
+  version 0.1 (ADR-0023).
 - A first set of sensitivity analyses (step 7c2): 33 experiment files in
   `examples/experiments/sensitivity/` (one setting at a time around three frames, maps of
   the decline of participation and of the gain of GASP), with a README, two base files of
@@ -310,6 +312,11 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Windows: `config.yaml` of a run is written with Unix line endings, like every other file,
+  so that it is identical on every system; the figures listed in the manifest of an
+  analysis use forward slashes (`figures/curves.png`) on every system; the default number
+  of processes of an experiment, and any number given, is limited to 61 on Windows, the
+  most a process pool accepts there (`WINDOWS_MAX_PROCESSES`).
 - Figures of an analysis could differ in the last digits of positions (1e-10 of a point)
   when two analyses ran in one process; the positions of the axes are now rounded and the
   files are identical again (ADR-0025).

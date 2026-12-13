@@ -242,7 +242,9 @@ class RunRecorder:
                     "observe(observation) and rows(period)."
                 )
         self._path.mkdir(parents=True, exist_ok=False)
-        (self._path / "config.yaml").write_text(self._loaded.to_yaml(), encoding="utf-8")
+        (self._path / "config.yaml").write_text(
+            self._loaded.to_yaml(), encoding="utf-8", newline="\n"
+        )
         bus = self._simulation.bus
         for table in self._tables:
             observation_file = None

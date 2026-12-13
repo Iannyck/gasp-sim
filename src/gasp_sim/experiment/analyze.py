@@ -342,7 +342,7 @@ def _manifest(
             }
             for name, file in tables.items()
         },
-        "figures": [str(figure.relative_to(path)) for figure in figures],
+        "figures": [figure.relative_to(path).as_posix() for figure in figures],
     }
 
 

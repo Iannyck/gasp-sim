@@ -201,9 +201,10 @@ ADR-0019).
   curves): step 7b.
 - Designs other than a full grid (values varied together, Latin hypercube sampling),
   distributed computing on several machines.
-- Windows is not tested yet (before version 0.1): line endings are fixed by
-  `.gitattributes`, but paths in messages, moving directories and the encoding of the
-  console are not checked.
+- Windows is tested in continuous integration since version 0.1 (Python 3.14, point 27).
+  The tests do not check the commands a researcher types in PowerShell, nor the console
+  when its output is redirected to a file in an old code page: the arrow of error messages
+  (`expression → climate_weight`) then shows as `\u2192`, without failing.
 - Very long paths on Windows (260 characters by default) for results placed deep in a
   folder tree.
 

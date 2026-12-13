@@ -75,6 +75,7 @@ import multiprocessing
 import os
 import pickle
 import re
+import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -844,10 +845,31 @@ def default_jobs() -> int:
     The processors available to this program are counted (``os.process_cpu_count``, new in
     Python 3.13), not all those of the machine; Python 3.12 counts those of the machine
     (``os.cpu_count``). The function is looked up rather than chosen by version, so that the
-    same line runs, and is covered, on every version.
+    same line runs, and is covered, on every version. On Windows the number is at most
+    :data:`WINDOWS_MAX_PROCESSES`.
     """
     count: Callable[[], int | None] = getattr(os, "process_cpu_count", os.cpu_count)
-    return max(1, (count() or 1) - 1)
+    return _within_limit(max(1, (count() or 1) - 1))
+
+
+WINDOWS_MAX_PROCESSES = 61
+"""Most processes a pool may start on Windows.
+
+``ProcessPoolExecutor`` refuses more there (``max_workers must be <= 61``): the system
+call that waits for the processes handles a limited number of them.
+"""
+
+
+def _within_limit(processes: int) -> int:
+    """Return ``processes``, lowered to :data:`WINDOWS_MAX_PROCESSES` on Windows.
+
+    The platform is read from a local name, not compared directly, so that the type checker
+    does not treat one of the two branches as unreachable on the system it runs on.
+    """
+    platform = sys.platform
+    if platform == "win32":
+        return min(processes, WINDOWS_MAX_PROCESSES)
+    return processes
 
 
 @dataclass(frozen=True, slots=True)
@@ -902,6 +924,7 @@ def run_experiment(
         Directory in which the directory of the experiment is created.
     jobs : int, optional
         Number of processes; by default :func:`default_jobs`. Results do not depend on it.
+        On Windows, at most :data:`WINDOWS_MAX_PROCESSES` processes are started.
     resume : str or Path, optional
         Directory of an interrupted run of the same experiment, to complete instead of
         creating a new one (``output`` is then not used).
@@ -1003,7 +1026,7 @@ def _execute_all(tasks: Sequence[_Task], jobs: int) -> Iterator[RunOutcome]:
         for task in tasks:
             yield _execute(task)
         return
-    workers = min(jobs, len(tasks))
+    workers = _within_limit(min(jobs, len(tasks)))
     context = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(max_workers=workers, mp_context=context) as pool:
         yield from pool.map(_execute, tasks, chunksize=max(1, len(tasks) // (workers * 8)))
