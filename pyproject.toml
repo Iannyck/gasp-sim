@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "gasp-sim"
-version = "0.1.0"
+version = "0.2.0.dev0"
 description = "Agent-based simulator testing whether a gamified affective social proxy (GASP) can break the spiral of silence in remote Agile teams."
 readme = "README.md"
 license = "MIT"
