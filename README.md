@@ -6,13 +6,15 @@ Python agent-based simulator testing whether a gamified affective social proxy (
 virtual pet) can break the spiral of silence in remote Agile teams. Configurable without
 coding, extensible by developers.
 
-> **Status: pre-alpha.** The GASP model runs with the affective proxy GASP and in its
-> control condition (team, climate, typed messages and what members have to say, decisions
-> to speak, the dog, the reactions of the members and their Big Five personalities, the
-> social risk of messages), from a configuration file and the `gasp-sim` command, one run
-> at a time or as experiments of paired runs, analysed with paired differences, intervals
-> and figures, with the tools of sensitivity analyses (linked settings, maps across
-> cells). The sensitivity analyses themselves and tasks are being written.
+> **Status: alpha, version 0.1.0 (a test version).** The GASP model runs with the
+> affective proxy GASP and in its control condition (team, climate, typed messages and
+> what members have to say, decisions to speak, the dog, the reactions of the members and
+> their Big Five personalities, the social risk of messages), from a configuration file
+> and the `gasp-sim` command, one run at a time or as experiments of paired runs, analysed
+> with paired differences, intervals, figures, comparisons across cells and the results
+> of every member. Simulated tasks and an interface for researchers who do not code are
+> not there yet. The parameters of the model are assumptions, not calibrated on data: its
+> results are exploratory.
 
 ## Background
 
@@ -24,20 +26,60 @@ structural decision is recorded as an Architecture Decision Record in [`docs/adr
 
 ## Installation
 
-Not yet published. To try the current version, clone the repository and install
-[uv](https://docs.astral.sh/uv/), then run the example model from the root of the
-repository:
+No programming is needed. The simulator runs on Linux, macOS and Windows.
 
-```bash
-uv sync
-uv run gasp-sim run examples/configs/article.yaml
-```
+1. **Download a release.** On the [Releases page](https://github.com/Iannyck/gasp-sim/releases),
+   take the latest version (0.1.0) and download the archive *Source code (zip)*; unzip it.
+2. **Install uv**, the tool that installs the simulator and the Python it needs, by
+   following [its installation page](https://docs.astral.sh/uv/getting-started/installation/)
+   (one command to paste in a terminal).
+3. **Open a terminal in the unzipped folder** (on macOS, type `cd ` in the Terminal, then
+   drag the folder into its window and press Enter; on Windows, right-click the folder and
+   choose *Open in Terminal*), then run:
+
+   ```bash
+   uv sync
+   uv run gasp-sim run examples/configs/article.yaml
+   ```
+
+   The first command installs the simulator, with Python 3.14 if your computer does not
+   have it (once, a few minutes); the second runs one simulation and prints where its
+   results are, in `results/`.
+
+To follow the development version, or to work on the code, clone the repository instead
+(see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 The tests run on Linux, macOS and Windows. On Windows, the same commands work in
 PowerShell. When the output of a command is redirected to a file, the arrow `→` of error
 messages (`expression → climate_weight`) may show as `→`: only the display differs.
 
-To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md).
+### A first experiment
+
+```bash
+uv run gasp-sim experiment examples/experiments/proxy_vs_control.yaml
+```
+
+This runs 100 teams without the dog and the same 100 teams with it (a few seconds to a
+minute). The command ends by printing the directory of the experiment, after `results:`,
+for example `results/proxy_vs_control-20261213-181723`. Analyse it with that name:
+
+```bash
+uv run gasp-sim analyze results/proxy_vs_control-20261213-181723
+```
+
+Among other lines, the analysis prints `gasp: +0.0824 [+0.0789, +0.0859]`: the mean
+participation is 0.082 higher with the dog than in the same teams without it, with its
+95 % interval. Tables and figures are in a new directory `analysis-...` inside the
+experiment. The sections below explain the files, the settings and the measures.
+
+### Opening the CSV files
+
+The tables are CSV files with a comma between columns and a point as decimal mark (UTF-8).
+Excel set to French expects semicolons and decimal commas: rather than opening a file
+directly, use *Data > From Text/CSV* (*Données > À partir d'un fichier texte/CSV*), choose
+the comma as delimiter, and if numbers are read as text, change the type of their columns
+*using locale* English (United States) in the window that opens (*Transform Data*).
+LibreOffice Calc asks for the separator and the decimal mark when it opens a CSV file.
 
 ## Quick start (no coding required)
 
@@ -158,7 +200,8 @@ cell of the grid, condition, seed, status and main values), the summaries of eve
 gathered in `summary/` (join them with `runs.csv` on `run_id`), and each run in `runs/`.
 Runs are recorded at the `summary` level by default (`recording: {level: full}` in the
 experiment file to keep every table). A run that fails does not stop the others; an
-interrupted experiment is completed with `--resume results/<its directory>`.
+interrupted experiment is completed with `--resume` and its directory, for example
+`--resume results/proxy_vs_control-20261213-181723`.
 
 From your own Python script, call `run_experiment` under `if __name__ == "__main__":`:
 runs are executed in separate processes, which import the script again.
@@ -166,13 +209,16 @@ runs are executed in separate processes, which import the script again.
 ### Analysing an experiment
 
 ```bash
-uv run gasp-sim analyze results/proxy_vs_control-<date>-<time>
+uv run gasp-sim analyze results/proxy_vs_control-YYYYMMDD-HHMMSS
 ```
+
+Replace `YYYYMMDD-HHMMSS` with the date and time in the name of your experiment, printed
+after `results:` when it ended (in the commands of the example files too).
 
 The analysis compares every condition with a *baseline* (the control condition), run by
 run: the two runs of a repetition share their seed, so their difference comes from the
 condition, not from the team drawn. It prints the paired difference of the main measure
-(the mean participation for GASP) and writes, in a new directory `analysis-<date>-<time>`
+(the mean participation for GASP) and writes, in a new directory `analysis-YYYYMMDD-HHMMSS`
 inside the experiment:
 
 - `paired_differences.csv`: for every measure, the mean difference `condition - baseline`,
@@ -255,23 +301,33 @@ GASP over two settings. Their report, with what the results of the model depend 
 An example model for developers, with no scientific value, shows the engine on its own:
 see [`examples/toy_chatter`](examples/toy_chatter/README.md).
 
+## Reporting a problem or giving feedback
+
+Open an [issue](https://github.com/Iannyck/gasp-sim/issues/new/choose): *Bug report* if
+something fails or gives a result that looks wrong (please give the version, your system
+and the command), *Feedback or question* for anything else. Comments on the assumptions of
+the model are welcome.
+
 ## Citation
 
 The citation metadata is in [CITATION.cff](CITATION.cff) (on GitHub: "Cite this
-repository"). In BibTeX, the software:
+repository"). Cite the version you used: each release has a tag (`v0.1.0`) that names one
+commit and never moves, and the manifest of every run records the version of the
+simulator. In BibTeX, the software:
 
 ```bibtex
 @software{gasp_sim,
-  author = {{Capybaravy}},
-  title  = {gasp-sim},
-  year   = {2026},
-  url    = {https://github.com/Iannyck/gasp-sim},
-  note   = {Agent-based simulator of a gamified affective social proxy against the
-            spiral of silence},
+  author  = {{Capybaravy}},
+  title   = {gasp-sim},
+  version = {0.1.0},
+  year    = {2026},
+  url     = {https://github.com/Iannyck/gasp-sim/releases/tag/v0.1.0},
+  note    = {Agent-based simulator of a gamified affective social proxy against the
+             spiral of silence},
 }
 ```
 
-Please also state the version or commit you used. The paper the simulator extends
+If you used a version that is not a release, state its commit. The paper the simulator extends
 (accepted; pages and DOI will be added once it is published):
 
 ```bibtex

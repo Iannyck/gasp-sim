@@ -11,7 +11,7 @@
 # assumptions, not empirical findings (see the README of this folder).
 #
 #   uv run gasp-sim experiment examples/experiments/sensitivity/e2/decline_map_d.yaml
-#   uv run gasp-sim analyze results/e2_decline_map_d-<date>-<time>
+#   uv run gasp-sim analyze results/e2_decline_map_d-YYYYMMDD-HHMMSS
 
 name: e2_decline_map_d
 base: ../frames/default_stationary.yaml

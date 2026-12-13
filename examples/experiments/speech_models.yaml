@@ -9,7 +9,7 @@
 #
 #   uv run gasp-sim experiment examples/experiments/speech_models.yaml --dry-run
 #   uv run gasp-sim experiment examples/experiments/speech_models.yaml
-#   uv run gasp-sim analyze results/speech_models-<date>-<time>
+#   uv run gasp-sim analyze results/speech_models-YYYYMMDD-HHMMSS
 #
 # These are the runs of the exploration of step 6.4b (ADR-0022). gasp-sim analyze compares
 # each form of courage with the control condition, cell by cell (ADR-0024).

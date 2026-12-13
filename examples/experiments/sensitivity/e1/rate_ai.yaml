@@ -9,7 +9,7 @@
 # assumptions, not empirical findings (see the README of this folder).
 #
 #   uv run gasp-sim experiment examples/experiments/sensitivity/e1/rate_ai.yaml
-#   uv run gasp-sim analyze results/e1_rate_ai-<date>-<time>
+#   uv run gasp-sim analyze results/e1_rate_ai-YYYYMMDD-HHMMSS
 
 name: e1_rate_ai
 base: ../frames/article_intentions_stationary.yaml

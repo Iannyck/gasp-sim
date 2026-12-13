@@ -8,7 +8,7 @@
 # assumptions, not empirical findings (see the README of this folder).
 #
 #   uv run gasp-sim experiment examples/experiments/sensitivity/e1/inertia_a.yaml
-#   uv run gasp-sim analyze results/e1_inertia_a-<date>-<time>
+#   uv run gasp-sim analyze results/e1_inertia_a-YYYYMMDD-HHMMSS
 
 name: e1_inertia_a
 base: ../../../configs/article.yaml

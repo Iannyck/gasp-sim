@@ -8,7 +8,7 @@
 #
 #   uv run gasp-sim experiment examples/experiments/proxy_vs_control.yaml --dry-run
 #   uv run gasp-sim experiment examples/experiments/proxy_vs_control.yaml
-#   uv run gasp-sim analyze results/proxy_vs_control-<date>-<time>
+#   uv run gasp-sim analyze results/proxy_vs_control-YYYYMMDD-HHMMSS
 #
 # Results: a new directory in results/, with runs.csv (one row per run: condition, seed,
 # status and the main values) and summary/run.csv (every value of every run; join the two

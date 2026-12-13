@@ -12,7 +12,7 @@
 # assumptions, not empirical findings (see the README of this folder).
 #
 #   uv run gasp-sim experiment examples/experiments/sensitivity/e1/rhythm_ai.yaml
-#   uv run gasp-sim analyze results/e1_rhythm_ai-<date>-<time>
+#   uv run gasp-sim analyze results/e1_rhythm_ai-YYYYMMDD-HHMMSS
 
 name: e1_rhythm_ai
 base: ../frames/article_intentions_stationary.yaml

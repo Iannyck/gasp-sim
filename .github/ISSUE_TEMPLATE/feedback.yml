@@ -1,0 +1,29 @@
+name: Feedback or question
+description: A question, a comment on the model or its assumptions, or a suggestion.
+title: "[Feedback] "
+labels: ["question"]
+body:
+  - type: dropdown
+    id: topic
+    attributes:
+      label: Topic
+      options:
+        - Using the simulator
+        - Assumptions of the model
+        - Results or their reading
+        - Documentation
+        - Suggestion
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: message
+    attributes:
+      label: Your message
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of gasp-sim, if it matters
+      placeholder: "0.1.0"

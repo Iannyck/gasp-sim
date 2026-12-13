@@ -7,7 +7,29 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-13
+
+First test version, published on GitHub for colleagues to try (not on PyPI). It runs the
+GASP model of the affective proxy against its control condition: a team whose climate
+follows its participation, members with Big Five personalities who have things to say
+(typed messages with a social risk) and decide whether to say them, the dog GASP and the
+reactions of the members; one run at a time or experiments of paired runs, analysed with
+paired differences, intervals, figures, comparisons across the cells of a grid and the
+results of every member. Simulated tasks, the other reactions to the proxy (pretext,
+distraction) and the interface for researchers who do not code come in later versions.
+The results of the model are exploratory: its parameters are assumptions, not calibrated
+on data (see the Architecture Decision Records in `docs/adr/`). Since everything is new in a first
+version, the sections below list what was built step by step; "Changed" and "Fixed"
+describe changes made during development.
+
 ### Added
+
+- Release of version 0.1.0: issue forms for bug reports and for feedback or questions
+  (`.github/ISSUE_TEMPLATE/`); a test that the version is the same in `pyproject.toml` and
+  `CITATION.cff`, that a released version has its section in this file, and that the issue
+  forms are valid YAML; a section of the README for researchers (installation from the
+  archive of a release, a first experiment, reading the CSV files in Excel set to French,
+  reporting a problem); the release procedure in `CONTRIBUTING.md`.
 
 - Results of the members and comparisons between cells (ADR-0026):
   - summary `agents` (`summary/agents.csv`), one row per member as at the start of the
@@ -287,6 +309,8 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Development status: Alpha (was Pre-Alpha). The README cites a release by its tag and
+  commit.
 - Experiments (ADR-0025): a condition that replaces a component the grid varies inside is
   accepted with a warning; before, it was refused when written as a short form
   (`proxy: none`), and accepted without a word when written as a group with another
@@ -332,6 +356,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `CONTRIBUTING.md` still said that Windows was not tested.
 - Windows: `config.yaml` of a run is written with Unix line endings, like every other file,
   so that it is identical on every system; the figures listed in the manifest of an
   analysis use forward slashes (`figures/curves.png`) on every system; the default number
@@ -343,3 +368,6 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Figures of an analysis could differ in the last digits of positions (1e-10 of a point)
   when two analyses ran in one process; the positions of the axes are now rounded and the
   files are identical again (ADR-0025).
+
+[Unreleased]: https://github.com/Iannyck/gasp-sim/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Iannyck/gasp-sim/releases/tag/v0.1.0
