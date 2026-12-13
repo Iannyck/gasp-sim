@@ -34,6 +34,8 @@ import typer
 
 from gasp_sim import __version__
 from gasp_sim.analysis.core import AnalysisError, PairedRow
+from gasp_sim.analysis.files import parse_value
+from gasp_sim.analysis.metrics import Value
 from gasp_sim.config.loader import ConfigError, LoadedConfig
 from gasp_sim.experiment.analyze import ExperimentAnalysis, analyze_experiment
 from gasp_sim.experiment.batch import (
@@ -248,6 +250,24 @@ def make_app(model: Callable[[], ModelDefinition[Any]] = default_model) -> typer
             bool | None,
             typer.Option("--figures/--no-figures", help="Draw the figures or not."),
         ] = None,
+        decline_start_hours: Annotated[
+            float | None,
+            typer.Option(
+                "--decline-start-hours",
+                min=0,
+                help="Length of the start period of the decline, in working hours after the "
+                "warm-up (default: as declared, or the first time window).",
+            ),
+        ] = None,
+        reference_cell: Annotated[
+            list[str] | None,
+            typer.Option(
+                "--reference-cell",
+                metavar="AXIS=VALUE",
+                help="With a grid: value of an axis of the cell the other cells are compared "
+                "with; repeat for every axis that varies (default: as declared, or none).",
+            ),
+        ] = None,
     ) -> None:
         """Compare the conditions of a finished experiment: tables, figures, manifest."""
         definition = model()
@@ -259,12 +279,32 @@ def make_app(model: Callable[[], ModelDefinition[Any]] = default_model) -> typer
                 warmup_hours=warmup_hours,
                 figures=figures,
                 figure_format=figure_format,
+                decline_start_hours=decline_start_hours,
+                reference_cell=_axis_values(reference_cell),
             )
         except AnalysisError as error:
             _fail(f"error: {error}")
         _report(analysis)
 
     return application
+
+
+def _axis_values(given: list[str] | None) -> dict[str, Value] | None:
+    """Read the options ``--reference-cell AXIS=VALUE``; ``None`` without option."""
+    if not given:
+        return None
+    values: dict[str, Value] = {}
+    for item in given:
+        axis, equals, text = item.partition("=")
+        axis = axis.strip()
+        if not equals or not axis:
+            raise typer.BadParameter(
+                f"write AXIS=VALUE, got {item!r}", param_hint="--reference-cell"
+            )
+        if axis in values:
+            raise typer.BadParameter(f"{axis!r} is given twice", param_hint="--reference-cell")
+        values[axis] = parse_value(text.strip())
+    return values
 
 
 def _report(analysis: ExperimentAnalysis) -> None:
@@ -286,6 +326,13 @@ def _report(analysis: ExperimentAnalysis) -> None:
         typer.echo(f"  {primary}, condition - baseline, 95 % Student interval:")
     for row in rows:
         typer.echo(f"    {_cell(analysis, row.cell)}{row.condition}: {_difference(row)}")
+    if result.reference_cell is not None:
+        typer.echo(
+            f"  reference cell: {_cell(analysis, result.reference_cell).strip('[] ')}; "
+            "every cell compared with it in cell_differences.csv"
+        )
+    for note in analysis.notes:
+        typer.echo(f"note: {note}")
     typer.echo(
         f"  tables: {len(analysis.tables)}; figures: {len(analysis.figures)} "
         f"({analysis.settings.figure_format if analysis.figures else 'none'})"

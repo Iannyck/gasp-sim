@@ -5,7 +5,7 @@ import math
 import pytest
 
 from gasp_sim.analysis.core import AnalysisError, Design, RunInfo, analyze
-from gasp_sim.analysis.metrics import PeriodMean, Ratio, RunTables
+from gasp_sim.analysis.metrics import PeriodChange, PeriodMean, Ratio, RunTables
 from gasp_sim.analysis.stats import logit, summarize
 
 PART = PeriodMean("part", "Participation.", column="part", weight="updates", proportion=True)
@@ -186,6 +186,8 @@ def test_a_window_missing_in_a_run_is_left_out() -> None:
         (Design((), (), ((),), ()), {}, "the experiment has no condition"),
         (DESIGN, {"warmup_hours": -1.0}, "at least 0 hours, got -1"),
         (DESIGN, {"warmup_hours": 0.1}, r"not a whole number of ticks of 5 minutes"),
+        (DESIGN, {"decline_start_hours": 0.0}, "longer than 0 hours, got 0"),
+        (DESIGN, {"reference_cell": 2}, "the reference cell 2 is not a cell of the grid"),
         (
             DESIGN,
             {"warmup_hours": 0.25},
@@ -243,3 +245,77 @@ def test_errors_of_values_name_the_metric_and_the_run() -> None:
     design = Design(("control",), (), ((),), (info(0, "control", 0),))
     with pytest.raises(AnalysisError, match=r"metric 'part', run control-c0-r0: .*0 rows"):
         analyze(design, found, [PART])
+
+
+DECLINE = PeriodChange("decline", "Decline.", column="part", weight="updates")
+
+
+def test_cells_are_compared_with_the_reference_cell() -> None:
+    result = analyze(DESIGN, TABLES, [PART], across_cells=["part"], reference_cell=0)
+    assert result.reference_cell == 0
+    rows = {(row.condition, row.comparison): row for row in result.cell_differences}
+    assert list(rows) == [("control", "level"), ("gasp", "level"), ("gasp", "gain")]
+    assert {(row.cell, row.reference_cell, row.metric) for row in rows.values()} == {(1, 0, "part")}
+    # Cell 1 has repetition 0 only; repetition 2 of gasp failed in cell 0.
+    control = rows["control", "level"]
+    assert (control.baseline, control.excluded, control.difference.count) == (None, 2, 1)
+    assert (control.reference_mean, control.cell_mean) == pytest.approx((0.3, 0.0))
+    assert control.difference.mean == pytest.approx(-0.3)
+    assert rows["gasp", "level"].difference.mean == pytest.approx(0.2 - 0.5)
+    gain = rows["gasp", "gain"]
+    assert (gain.baseline, gain.excluded) == ("control", 2)
+    # Gain of gasp over control: 0.5 - 0.3 in cell 0, 0.2 - 0.0 in cell 1.
+    assert (gain.reference_mean, gain.cell_mean) == pytest.approx((0.2, 0.2))
+    assert gain.difference.mean == pytest.approx(0.0)
+    other = analyze(DESIGN, TABLES, [PART], across_cells=["part"], reference_cell=1)
+    assert {row.cell for row in other.cell_differences} == {0}
+    assert analyze(DESIGN, TABLES, [PART], across_cells=["part"]).cell_differences == ()
+
+
+def test_the_gain_of_a_cell_pairs_four_runs_by_repetition() -> None:
+    runs = tuple(
+        info(cell, condition, repetition)
+        for cell in (0, 1)
+        for repetition in (0, 1)
+        for condition in ("control", "gasp")
+    )
+    values = {(0, "control"): (0.3, 0.2), (0, "gasp"): (0.4, 0.4), (1, "control"): (0.1, 0.3)}
+    values[1, "gasp"] = (0.5, 0.4)
+    found = {
+        run.run_id: tables(*(values[run.cell, run.condition][run.repetition],) * 2, {})
+        for run in runs
+    }
+    design = Design(("control", "gasp"), ("x",), (("1",), ("2",)), runs)
+    result = analyze(design, found, [PART], across_cells=["part"], reference_cell=0)
+    gain = next(row for row in result.cell_differences if row.comparison == "gain")
+    # Gains: 0.1 and 0.2 in cell 0, 0.4 and 0.1 in cell 1.
+    assert gain.difference.count == 2
+    assert gain.difference.mean == pytest.approx(((0.4 - 0.1) + (0.1 - 0.2)) / 2)
+
+
+def test_the_start_period_of_the_decline() -> None:
+    default = analyze(DESIGN, TABLES, [DECLINE])
+    one_window = analyze(DESIGN, TABLES, [DECLINE], decline_start_hours=0.5)
+    assert one_window.decline_start_hours == 0.5
+    assert [row.value for row in one_window.run_values] == [row.value for row in default.run_values]
+    with pytest.raises(
+        AnalysisError,
+        match=r"the start period of the decline \(1 h after the warm-up\) does not end where a "
+        r"time window starts: after the warm-up, the time windows of run control-c0-r0 start "
+        r"at 0.5 h",
+    ):
+        analyze(DESIGN, TABLES, [DECLINE], decline_start_hours=1.0)
+    with pytest.raises(AnalysisError, match=r"start period of the decline \(0.1 h\) is not a"):
+        analyze(DESIGN, TABLES, [DECLINE], decline_start_hours=0.1)
+    # Other metrics ignore it.
+    assert analyze(DESIGN, TABLES, [PART], decline_start_hours=1.0).run_values
+
+
+def test_the_start_times_of_many_windows_are_shortened() -> None:
+    windows = [
+        {"window": index, "start_tick": 6 * index, "part": 0.1, "updates": 1} for index in range(9)
+    ]
+    found = {"control-c0-r0": RunTables({"windows": windows, "run": [{"part": 0.1}]})}
+    design = Design(("control",), (), ((),), (info(0, "control", 0),))
+    with pytest.raises(AnalysisError, match=r"start at 0.5, 1, 1.5, 2, 2.5, \.\.\. h"):
+        analyze(design, found, [DECLINE], decline_start_hours=0.75)

@@ -186,7 +186,20 @@ inside the experiment:
 - with a grid, `cells.csv`: for every cell, side by side, the level of the baseline, the
   decline of participation and the paired differences, with the figures across cells
   `across_<measure>` (one axis) or the maps `map_<measure>_<condition>` (two axes or more).
-  Maps show the values themselves: no threshold draws regions.
+  Maps show the values themselves: no threshold draws regions;
+- with a reference cell (see below), `cell_differences.csv`: every cell against the
+  reference cell, repetition by repetition (the runs of a repetition share their seed in
+  every cell): the difference of level of each measure in each condition, and the
+  difference of the gain of each condition over the baseline, which says whether the
+  effect of a condition is larger in that cell (an interaction);
+- `members.csv`: one row per member of every run, with the condition, the cell, the seed,
+  the traits of the member (psychological safety, Big Five profile and the parameters
+  derived from it) and its speech over the whole run;
+- `member_differences.csv`: every member compared between each condition and the
+  baseline in the runs of the same repetition: speech per consultation and messages, in
+  both conditions, and their difference. A member is compared only when its traits are
+  the same in both runs; if a condition changes how members are drawn, the difference is
+  left empty and the command says so.
 
 The settings are written in the experiment file, before the runs, so that they are not
 chosen after seeing the results:
@@ -196,10 +209,15 @@ analysis:
   baseline: control
   warmup_hours: 0      # hours excluded from the start of every run, in every condition
   figure_format: png   # or svg, pdf
+  reference_cell: {expression.climate_weight: 0}   # with a grid: the cell compared with
+  decline_start_hours: 2   # optional: start period of the decline (see below)
 ```
 
-Options of the command (`--baseline`, `--warmup-hours`, `--format`, `--no-figures`) change
-them; the outputs then say that the settings differ from those declared. A warm-up must end
+Options of the command (`--baseline`, `--warmup-hours`, `--format`, `--no-figures`,
+`--reference-cell AXIS=VALUE`, repeated for every axis that varies, and
+`--decline-start-hours H`) change them; the outputs then say that the settings differ from
+those declared. The reference cell names the value, or the label, of every axis of the
+grid that varies; there is none by default. A warm-up must end
 where a time window starts (`recording: {window_hours: 0.5}` gives one window per cycle of
 consultations). The intervals measure the uncertainty due to the random draws of the
 simulation, under the assumptions of the model: with enough runs any difference, however
@@ -207,7 +225,18 @@ small, has an interval that excludes 0, so read the size of the differences firs
 
 The decline of participation (`participation_decline`) is the participation of the first
 time window minus that of the last fifth of the windows: with `recording: {window_hours:
-0.5}`, the first cycle of consultations against the last fifth of the run.
+0.5}`, the first cycle of consultations against the last fifth of the run. Measured on one
+cycle, it is noisy: read it against a reference cell, whose runs share the same seeds
+(`cell_differences.csv`). `decline_start_hours` makes the start period longer (for
+example 2 hours, four cycles of 30 minutes); it must end where a time window starts. A
+longer start helps when the climate changes slowly (the defaults of the simulator), but
+in the setting of the article the climate changes within a few cycles and a longer start
+hides part of the decline.
+
+The measures of the members (`members.csv`, `member_differences.csv`) cover the whole run:
+they cannot exclude a warm-up. Experiments recorded before version 0.1 have no summary of
+the traits of the members (`summary/agents.csv`): `members.csv` then has empty traits, and
+`member_differences.csv` is not written.
 
 By default, members start with nothing to say. With `initial_intentions: stationary` in
 the configuration, each member starts with the intentions of a team that has been working

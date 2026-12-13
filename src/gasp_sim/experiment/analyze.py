@@ -1,4 +1,4 @@
-"""Analysis of a finished experiment: tables, figures, manifest (ADR-0024).
+"""Analysis of a finished experiment: tables, figures, manifest (ADR-0024, ADR-0026).
 
 :func:`analyze_experiment` reads the directory of an experiment (ADR-0023), compares its
 conditions with the metrics of the model (:mod:`gasp_sim.analysis`) and writes, in a new
@@ -9,6 +9,10 @@ directory ``analysis-<date>-<time>`` inside it::
     paired_differences.csv   # condition - baseline, run by run, with intervals
     curves.csv               # metrics per time window, per condition and cell
     run_values.csv           # value of every metric in every run
+    cells.csv                # with a grid: metrics across cells, side by side
+    cell_differences.csv     # with a reference cell: every cell against it
+    members.csv              # if the model declares members: one row per member and run
+    member_differences.csv   # the same members, condition - baseline
     figures/                 # curves, distributions, differences, effect per type
 
 The settings come from the section ``analysis:`` of the experiment file, written before
@@ -30,8 +34,16 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from gasp_sim.analysis.cells import find_reference_cell
 from gasp_sim.analysis.core import AnalysisError, AnalysisResult, Design, RunInfo, analyze
-from gasp_sim.analysis.files import TABLES, column_descriptions, read_table, write_tables
+from gasp_sim.analysis.files import (
+    TABLES,
+    column_descriptions,
+    read_table,
+    write_csv,
+    write_tables,
+)
+from gasp_sim.analysis.members import member_differences, member_table
 from gasp_sim.analysis.metrics import RunTables, Value
 from gasp_sim.analysis.settings import AnalysisSettings
 from gasp_sim.analysis.stats import CONFIDENCE
@@ -54,6 +66,21 @@ _NOTE = (
     "enough runs any difference, however small, has an interval that excludes 0: read the "
     "size of the differences first. No correction is made for multiple comparisons."
 )
+
+_MEMBERS_NOTE = (
+    "The summaries of the members cover the whole run: their columns do not exclude the "
+    "warm-up. A member is compared between two conditions only when its traits are the "
+    "same in both runs."
+)
+
+
+@dataclass(frozen=True)
+class ExtraTable:
+    """A table of the analysis whose columns depend on the model (ADR-0026)."""
+
+    path: Path
+    description: str
+    columns: dict[str, str]
 
 
 @dataclass(frozen=True)
@@ -78,6 +105,9 @@ class ExperimentAnalysis:
         Files of the tables, by name.
     figures : tuple of Path
         Files of the figures.
+    notes : tuple of str
+        What the user should know about the tables: summaries of the members missing,
+        members whose traits differ between conditions (ADR-0026).
     """
 
     path: Path
@@ -88,6 +118,7 @@ class ExperimentAnalysis:
     result: AnalysisResult
     tables: dict[str, Path]
     figures: tuple[Path, ...]
+    notes: tuple[str, ...] = ()
 
 
 def analyze_experiment(
@@ -98,6 +129,8 @@ def analyze_experiment(
     warmup_hours: float | None = None,
     figures: bool | None = None,
     figure_format: str | None = None,
+    decline_start_hours: float | None = None,
+    reference_cell: Mapping[str, Value] | None = None,
     clock: Callable[[], datetime] | None = None,
 ) -> ExperimentAnalysis:
     """Analyse a finished experiment and write the outputs in a new directory inside it.
@@ -108,8 +141,9 @@ def analyze_experiment(
         The model of the experiment; it gives the metrics.
     directory : str or Path
         Directory of the experiment, as written by ``gasp-sim experiment``.
-    baseline, warmup_hours, figures, figure_format : optional
-        Replace the settings of the section ``analysis:`` of the experiment file.
+    baseline, warmup_hours, figures, figure_format, decline_start_hours, reference_cell
+        Optional; replace the settings of the section ``analysis:`` of the experiment
+        file.
     clock : callable, optional
         Returns the current time (timezone-aware); for tests.
 
@@ -118,7 +152,7 @@ def analyze_experiment(
     AnalysisError
         If the directory is not that of a finished experiment, or the experiment cannot
         be analysed with these settings (unknown baseline, warm-up that does not end
-        where a time window starts...).
+        where a time window starts, reference cell that is not a cell...).
     """
     folder = Path(directory)
     experiment = _experiment_settings(folder)
@@ -128,6 +162,8 @@ def analyze_experiment(
         "warmup_hours": warmup_hours,
         "figures": figures,
         "figure_format": figure_format,
+        "decline_start_hours": decline_start_hours,
+        "reference_cell": None if reference_cell is None else dict(reference_cell),
     }
     try:
         settings = AnalysisSettings.model_validate(
@@ -140,8 +176,23 @@ def analyze_experiment(
         raise AnalysisError(_messages(error)) from None
     changed = tuple(name for name in given if getattr(settings, name) != getattr(declared, name))
     design = _design(folder, experiment)
+    reference = (
+        None
+        if settings.reference_cell is None
+        else find_reference_cell(design.grid, design.cells, settings.reference_cell)
+    )
     metrics = definition.analysis_metrics()
-    tables = _tables(folder, design, {name for metric in metrics for name in metric.summaries})
+    names = {name for metric in metrics for name in metric.summaries}
+    members = definition.members
+    missing: tuple[str, ...] = ()
+    if members is not None:
+        missing = tuple(
+            name
+            for name in members.summaries
+            if name not in names and not (folder / "summary" / f"{name}.csv").exists()
+        )
+        names |= set(members.summaries) - set(missing)
+    tables = _tables(folder, design, names)
     result = analyze(
         design,
         tables,
@@ -149,10 +200,13 @@ def analyze_experiment(
         baseline=settings.baseline,
         warmup_hours=settings.warmup_hours,
         across_cells=definition.across_cells(),
+        decline_start_hours=settings.decline_start_hours,
+        reference_cell=reference,
     )
     now = (clock or _utc_now)()
     path = _new_directory(folder, now)
     written = write_tables(result, path, as_declared=not changed)
+    extra, notes, report = _member_tables(definition, result, tables, missing, path)
     drawn: tuple[Path, ...] = ()
     primary = definition.primary()
     if settings.figures:
@@ -160,10 +214,18 @@ def analyze_experiment(
         from gasp_sim.viz.figures import draw_figures
 
         drawn = draw_figures(result, path / "figures", primary, settings.figure_format)
-    write_json(
-        path / "manifest.json",
-        _manifest(definition, experiment, settings, changed, result, written, drawn, path, now),
+    manifest = _manifest(
+        definition, experiment, settings, changed, result, written, drawn, path, now
     )
+    for name, table in extra.items():
+        manifest["tables"][name] = {
+            "file": table.path.name,
+            "description": table.description,
+            "columns": table.columns,
+        }
+    if report is not None:
+        manifest["members"] = report
+    write_json(path / "manifest.json", manifest)
     return ExperimentAnalysis(
         path=path,
         settings=settings,
@@ -171,9 +233,106 @@ def analyze_experiment(
         changed=changed,
         primary_metric=primary,
         result=result,
-        tables=written,
+        tables={**written, **{name: table.path for name, table in extra.items()}},
         figures=drawn,
+        notes=notes,
     )
+
+
+def _member_tables(
+    definition: ModelDefinition[Any],
+    result: AnalysisResult,
+    tables: Mapping[str, RunTables],
+    missing: tuple[str, ...],
+    path: Path,
+) -> tuple[dict[str, ExtraTable], tuple[str, ...], dict[str, Any] | None]:
+    """Write ``members.csv`` and ``member_differences.csv`` if the model has members."""
+    members = definition.members
+    if members is None:
+        return {}, (), None
+    design = result.design
+    descriptions = {
+        "run_id": "Run.",
+        "condition": "Condition.",
+        "cell": "Cell of the grid, from 0.",
+        **{axis: f"Value of {axis} in the cell (grid)." for axis in design.grid},
+        "repetition": "Repetition, from 0.",
+        "seed": "Seed of the run, shared by the runs of the same repetition.",
+        **definition.member_descriptions(),
+        members.column: "Member of the team, from 0.",
+    }
+    notes: list[str] = []
+    joined = member_table(design, tables, members, definition.member_columns(), missing)
+    extra = {
+        "members": ExtraTable(
+            write_csv(path, "members", joined.header, joined.rows),
+            "One row per member of every completed run: the traits of the member, then its "
+            "results over the whole run (ADR-0026).",
+            {column: descriptions[column] for column in joined.header},
+        )
+    }
+    report: dict[str, Any] = {
+        "traits": members.traits,
+        "results": list(members.results),
+        "compared": list(members.compared),
+        "missing_summaries": list(missing),
+        "note": _MEMBERS_NOTE,
+    }
+    if missing:
+        notes.append(
+            "summaries of the members missing (recorded since gasp-sim 0.1; run the "
+            f"experiment again to have them): {', '.join(missing)}; their columns are empty"
+        )
+    if members.traits in missing:
+        notes.append(
+            "member_differences.csv not written: without the traits of the members, the "
+            "same member cannot be recognised in two conditions"
+        )
+        return extra, tuple(notes), report
+    compared = member_differences(design, tables, members, result.baseline)
+    suffixes = {
+        "baseline": f"in the baseline ({result.baseline}).",
+        "condition": "in the condition.",
+        "difference": "difference, condition - baseline; empty if the traits differ.",
+    }
+    differences = {
+        "cell": "Cell of the grid, from 0.",
+        **{axis: f"Value of {axis} in the cell (grid)." for axis in design.grid},
+        "condition": "Condition compared with the baseline.",
+        "baseline": "Condition it is compared with.",
+        "repetition": "Repetition, from 0.",
+        "seed": "Seed of the two runs.",
+        members.column: "Member of the team, from 0.",
+        "baseline_run_id": "Run of the baseline.",
+        "condition_run_id": "Run of the condition.",
+        "same_traits": (
+            f"Whether the member has the same row of the summary {members.traits!r} in both "
+            "runs; if not, the differences are empty."
+        ),
+        **{
+            f"{name}_{suffix}": (f"{name} of the member over the whole run, {text}")
+            for name in members.compared
+            for suffix, text in suffixes.items()
+        },
+    }
+    extra["member_differences"] = ExtraTable(
+        write_csv(path, "member_differences", compared.header, compared.rows),
+        "Every member compared between every condition and the baseline, in the runs of the "
+        "same repetition (same seed): the results compared and their difference (ADR-0026).",
+        {column: differences[column] for column in compared.header},
+    )
+    report.update(
+        pairs=compared.pairs,
+        excluded_pairs=compared.excluded_pairs,
+        members_with_different_traits=compared.different,
+    )
+    if compared.different:
+        notes.append(
+            f"{compared.different} member rows have traits that differ between the baseline "
+            "and the condition (a condition changes how members are drawn): their "
+            "differences are empty in member_differences.csv"
+        )
+    return extra, tuple(notes), report
 
 
 def _messages(error: ValidationError) -> str:
@@ -312,6 +471,15 @@ def _manifest(
         "as_declared": not changed,
         "changed_after_runs": list(changed),
         "baseline": result.baseline,
+        "reference_cell": (
+            None
+            if result.reference_cell is None
+            else {
+                "cell": result.reference_cell,
+                "values": dict(zip(grid, result.design.cells[result.reference_cell], strict=True)),
+            }
+        ),
+        "decline_start_hours": result.decline_start_hours,
         "statistics": {
             "confidence": CONFIDENCE,
             "interval": "Student, n - 1 degrees of freedom",

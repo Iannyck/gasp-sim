@@ -6,6 +6,7 @@ without notice between minor versions.
 """
 
 from gasp_sim.analysis.core import AnalysisError, AnalysisResult
+from gasp_sim.analysis.members import MemberSummaries
 from gasp_sim.analysis.metrics import (
     Gini,
     Metric,
@@ -165,6 +166,7 @@ __all__ = [
     "IntentionSource",
     "LoadedConfig",
     "LogEntry",
+    "MemberSummaries",
     "MessageType",
     "Metric",
     "MetricError",

@@ -12,7 +12,8 @@ Kinds of metrics:
 - :class:`PeriodMean`: a column of the summaries per time window and of the whole run.
   It can exclude a warm-up, and it gives curves (one value per window).
 - :class:`PeriodChange`: how much a column per time window changes between the start and
-  the end of a run (the decline of participation, ADR-0025). It can exclude a warm-up.
+  the end of a run (the decline of participation, ADR-0025). It can exclude a warm-up, and
+  the analysis can set the length of its start period (ADR-0026).
 - :class:`RunValue`: a column of a summary of the whole run, with one row per run.
 - :class:`Ratio`: sums of columns divided by sums of columns, over the rows of a summary
   of the whole run, possibly per group (``expressed / decisions`` per message type).
@@ -39,6 +40,7 @@ __all__ = [
     "Gini",
     "Metric",
     "MetricError",
+    "PeriodBoundaryError",
     "PeriodChange",
     "PeriodMean",
     "Ratio",
@@ -67,6 +69,20 @@ class WarmupError(MetricError):
     ----------
     starts : tuple of int
         Ticks at which the time windows of the run start.
+    """
+
+    def __init__(self, message: str, starts: tuple[int, ...]) -> None:
+        super().__init__(message)
+        self.starts = starts
+
+
+class PeriodBoundaryError(MetricError):
+    """The start period of a :class:`PeriodChange` does not end where a time window starts.
+
+    Attributes
+    ----------
+    starts : tuple of int
+        Ticks at which the time windows of the run start, after the warm-up.
     """
 
     def __init__(self, message: str, starts: tuple[int, ...]) -> None:
@@ -264,6 +280,12 @@ class PeriodChange:
     the first cycle with the last fifth of the run. A run with too few windows for the two
     periods to be apart has no value.
 
+    The analysis can give the start period as a length instead (``start_ticks``, from the
+    setting ``decline_start_hours``, ADR-0026): the windows that start within that many
+    ticks after the warm-up. That length must end where a time window starts, so that no
+    window is cut in two. The end period is not changed: the last ``late_share`` of the
+    windows after the warm-up.
+
     Parameters
     ----------
     name, description : str
@@ -278,6 +300,9 @@ class PeriodChange:
         Share of the windows at the end, between 0 and 1 (0.2 by default: the last fifth).
     windows : str
         Name of the summary per window.
+    start_ticks : int or None
+        Length of the start period in ticks, after the warm-up; when given, it replaces
+        ``early_windows``. Set by the analysis for each run (ADR-0026).
     """
 
     name: str
@@ -287,6 +312,7 @@ class PeriodChange:
     early_windows: int = 1
     late_share: float = 0.2
     windows: str = "windows"
+    start_ticks: int | None = None
     proportion: bool = field(default=False, init=False)
     per_window: bool = field(default=True, init=False)
 
@@ -296,6 +322,8 @@ class PeriodChange:
             raise ValueError(f"{self.name}: early_windows must be at least 1")
         if not 0 < self.late_share < 1:
             raise ValueError(f"{self.name}: late_share must be between 0 and 1")
+        if self.start_ticks is not None and self.start_ticks < 1:
+            raise ValueError(f"{self.name}: start_ticks must be at least 1")
 
     @property
     def summaries(self) -> tuple[str, ...]:
@@ -320,14 +348,31 @@ class PeriodChange:
                 starts,
             )
         kept = [row for row in rows if _start(row, where) >= warmup_ticks]
+        early = self._early_windows(kept, warmup_ticks, where)
         late = max(1, math.ceil(self.late_share * len(kept)))
-        if self.early_windows + late > len(kept):
+        if early + late > len(kept):
             return {SINGLE: None}
-        early_mean = self._mean(kept[: self.early_windows], where)
+        early_mean = self._mean(kept[:early], where)
         late_mean = self._mean(kept[-late:], where)
         if early_mean is None or late_mean is None:
             return {SINGLE: None}
         return {SINGLE: early_mean - late_mean}
+
+    def _early_windows(
+        self, kept: Sequence[Mapping[str, Value]], warmup_ticks: int, where: str
+    ) -> int:
+        """Return the number of windows of the start period, after the warm-up."""
+        if self.start_ticks is None:
+            return self.early_windows
+        starts = tuple(_start(row, where) for row in kept)
+        end = warmup_ticks + self.start_ticks
+        if end not in starts:
+            raise PeriodBoundaryError(
+                f"the start period ({self.start_ticks} ticks after the warm-up) does not end "
+                f"where a time window of {where} starts",
+                starts,
+            )
+        return starts.index(end)
 
     def _mean(self, rows: Sequence[Mapping[str, Value]], where: str) -> float | None:
         total = weights = 0.0

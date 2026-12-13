@@ -1,14 +1,17 @@
 """Metrics declared by a model definition (ADR-0024)."""
 
+import dataclasses
 from typing import Any
 
 import pytest
 
 from examples.toy_chatter.config import ToyConfig, build, default_registry
 from examples.toy_chatter.outputs import SUMMARIES, TABLES
+from gasp_sim.analysis.members import MemberSummaries
 from gasp_sim.analysis.metrics import Gini, PeriodMean, RunValue
 from gasp_sim.api import ModelDefinition
-from gasp_sim.experiment.gasp import GASP, METRICS
+from gasp_sim.experiment.gasp import GASP, METRICS, AgentRunRow, AgentRunSummary
+from gasp_sim.recording.tables import SummaryTable
 
 
 def _build(loaded: Any) -> Any:
@@ -90,3 +93,42 @@ def test_without_metrics_the_headline_values_are_compared() -> None:
 def test_invalid_metrics(settings: dict[str, Any], message: str) -> None:
     with pytest.raises(ValueError, match=message):
         toy(**settings)
+
+
+def test_the_members_of_gasp() -> None:
+    assert GASP.members is not None
+    assert GASP.members.summaries == ("agents", "agent_run")
+    columns = GASP.member_columns()
+    assert columns["agents"][:3] == ("agent", "psychological_safety", "initial_impression")
+    assert columns["agent_run"][:3] == ("agent", "consultations", "messages")
+    descriptions = GASP.member_descriptions()
+    assert "agent" not in descriptions
+    assert descriptions["neuroticism"].endswith("(summary agents)")
+    assert toy().members is None
+    assert toy().member_columns() == {} == toy().member_descriptions()
+
+
+@pytest.mark.parametrize(
+    ("members", "message"),
+    [
+        (MemberSummaries("windows"), "'windows' is not a summary of the whole run"),
+        (MemberSummaries("agents", ("agents",)), "summary 'agents' is named twice"),
+        (MemberSummaries("run"), "summary 'run' has no column 'agent'"),
+        (
+            MemberSummaries("agents", ("agent_run",), column="member"),
+            "summary 'agents' has no column 'member'",
+        ),
+        (
+            MemberSummaries("agent_run", ("agent_run_copy",)),
+            "column 'consultations' is in summaries 'agent_run' and 'agent_run_copy'",
+        ),
+        (
+            MemberSummaries("agents", ("agent_run",), ("neuroticism",)),
+            "'neuroticism' is not a numeric column of the summaries of results",
+        ),
+    ],
+)
+def test_invalid_members(members: MemberSummaries, message: str) -> None:
+    copy = SummaryTable("agent_run_copy", AgentRunRow, AgentRunSummary, per="run", description="C.")
+    with pytest.raises(ValueError, match=message):
+        dataclasses.replace(GASP, summaries=(*GASP.summaries, copy), members=members)
