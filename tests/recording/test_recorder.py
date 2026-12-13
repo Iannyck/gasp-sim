@@ -413,7 +413,7 @@ def test_same_configuration_and_seed_give_identical_files(tmp_path: Path) -> Non
     first = record(tmp_path / "a", "recording: {window_hours: 3}\n", days=2)
     second = record(tmp_path / "b", "recording: {window_hours: 3}\n", days=2)
     names = sorted(
-        str(path.relative_to(first.path))
+        path.relative_to(first.path).as_posix()
         for path in first.path.rglob("*")
         if path.is_file() and path.name != "manifest.json"
     )

@@ -316,7 +316,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   so that it is identical on every system; the figures listed in the manifest of an
   analysis use forward slashes (`figures/curves.png`) on every system; the default number
   of processes of an experiment, and any number given, is limited to 61 on Windows, the
-  most a process pool accepts there (`WINDOWS_MAX_PROCESSES`).
+  most a process pool accepts there (`WINDOWS_MAX_PROCESSES`); `gasp-sim run` reports a
+  directory of the run that already exists in the same words on every system ("the
+  directory of the run already exists: ...") instead of the message of the system; the
+  script of the toy chatter shows a path on another drive whole instead of failing.
 - Figures of an analysis could differ in the last digits of positions (1e-10 of a point)
   when two analyses ran in one process; the positions of the axes are now rounded and the
   files are identical again (ADR-0025).

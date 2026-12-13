@@ -79,7 +79,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         record = recorder.path
     summary = model.summary()
     print("Toy chatter (example model, no scientific value)")
-    print(f"  configuration: {os.path.relpath(path)}")
+    print(f"  configuration: {_shown(path)}")
     print(f"  speaking rule: {rule_name} ({rule_parameters})")
     length = f"{config.days} working days" if config.days else f"{config.hours:g} working hours"
     print(f"  seed: {config.seed}, agents: {config.n_agents}, length: {length}")
@@ -87,8 +87,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"  messages: {summary.messages}")
     print(f"  mean participation per consultation round: {summary.mean_participation:.3f}")
     if record is not None:
-        print(f"  results: {os.path.relpath(record)}")
+        print(f"  results: {_shown(record)}")
     return 0
+
+
+def _shown(path: str | os.PathLike[str]) -> str:
+    """Return ``path`` relative to the working directory, or whole when it cannot be.
+
+    On Windows a path on another drive (``C:`` from ``D:``) has no relative form.
+    """
+    try:
+        return os.path.relpath(path)
+    except ValueError:
+        return os.fspath(path)
 
 
 if __name__ == "__main__":

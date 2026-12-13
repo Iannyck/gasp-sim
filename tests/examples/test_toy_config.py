@@ -150,6 +150,19 @@ def test_run_script_accepts_a_length_in_hours(
     assert "ticks: 30, consultations: 25" in output
 
 
+def test_run_script_shows_a_path_on_another_drive_whole(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # On Windows, a path on another drive has no form relative to the working directory.
+    def relpath(path: str) -> str:
+        raise ValueError("path is on mount 'C:', start on mount 'D:'")
+
+    monkeypatch.setattr(run.os.path, "relpath", relpath)
+    path = write(tmp_path, "seed: 1\nhours: 2.5\n")
+    assert run.main([str(path)]) == 0
+    assert f"configuration: {path}" in capsys.readouterr().out
+
+
 def test_run_script_prints_the_resolved_configuration(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
