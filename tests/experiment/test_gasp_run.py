@@ -69,6 +69,7 @@ def test_article_run_is_recorded(tmp_path: Path) -> None:
     ]
     assert sorted(p.name for p in (path / "summary").iterdir()) == [
         "agent_run.csv",
+        "agents.csv",
         "run.csv",
         "types.csv",
         "windows.csv",
@@ -100,6 +101,12 @@ def test_article_run_is_recorded(tmp_path: Path) -> None:
     agent_run = rows(path / "summary" / "agent_run.csv")
     assert [row["agent"] for row in agent_run] == [str(agent) for agent in range(8)]
     assert sum(int(row["messages"]) for row in agent_run) == len(messages)
+    # The summary 'agents' is the table 'agents' without the time (ADR-0026).
+    agents = rows(path / "tables" / "agents.csv")
+    assert rows(path / "summary" / "agents.csv") == [
+        {key: value for key, value in row.items() if key not in ("tick", "day", "minutes")}
+        for row in agents
+    ]
     manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["status"] == "completed"
     assert manifest["configuration"]["preset"] == "article"
@@ -115,7 +122,7 @@ def test_same_configuration_seed_and_identifier_give_identical_files(tmp_path: P
         for item in first.path.rglob("*")
         if item.is_file() and item.name != "manifest.json"
     )
-    assert len(names) == 12
+    assert len(names) == 13
     for name in names:
         assert (first.path / name).read_bytes() == (second.path / name).read_bytes(), name
 

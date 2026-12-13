@@ -88,6 +88,7 @@ from typing import Any, Literal
 import yaml
 from pydantic import Field, ValidationError, field_validator, model_validator
 
+from gasp_sim.analysis.cells import find_reference_cell
 from gasp_sim.analysis.settings import AnalysisSettings
 from gasp_sim.config.base import ConfigSection
 from gasp_sim.config.loader import ConfigError, read_yaml
@@ -308,6 +309,21 @@ class ExperimentSettings(ConfigSection):
                 f"analysis: the baseline {baseline!r} is not a condition "
                 f"({', '.join(self.conditions)})"
             )
+        if self.analysis.reference_cell is not None:
+            labels = [
+                [axis.label(index) for index in range(len(axis.groups))]
+                if isinstance(axis, LinkedValues)
+                else [_show(value) for value in axis]
+                for axis in self.grid.values()
+            ]
+            try:
+                find_reference_cell(
+                    tuple(self.grid),
+                    list(itertools.product(*labels)),
+                    self.analysis.reference_cell,
+                )
+            except ValueError as error:
+                raise ValueError(f"analysis.{error}") from None
         return self
 
     def seed_list(self) -> tuple[int, ...]:

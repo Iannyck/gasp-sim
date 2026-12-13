@@ -75,9 +75,12 @@ def test_the_outputs_of_an_analysis(experiment: Path) -> None:
     assert sorted(path.name for path in analysis.tables.values()) == [
         "condition_means.csv",
         "curves.csv",
+        "member_differences.csv",
+        "members.csv",
         "paired_differences.csv",
         "run_values.csv",
     ]
+    assert analysis.notes == ()
     assert sorted(path.name for path in analysis.figures) == [
         "curves.png",
         "differences.png",
@@ -118,7 +121,7 @@ def test_the_same_analysis_gives_the_same_files(experiment: Path) -> None:
     names = sorted(
         str(path.relative_to(first.path)) for path in first.path.rglob("*") if path.is_file()
     )
-    assert len(names) == 10
+    assert len(names) == 12
     for name in names:
         assert (first.path / name).read_bytes() == (second.path / name).read_bytes(), name
 
@@ -250,6 +253,16 @@ def test_a_model_without_metrics_compares_its_headline_values(tmp_path: Path) ->
     paired = rows(analysis.tables["paired_differences"])
     assert {row["n_agents"] for row in paired} == {"3", "4"}
     assert {row["condition"] for row in paired} == {"high"}
+    # The toy model declares no members: no table of members.
+    assert set(analysis.tables) == {
+        "condition_means",
+        "paired_differences",
+        "curves",
+        "run_values",
+        "cells",
+    }
+    manifest = json.loads((analysis.path / "manifest.json").read_text(encoding="utf-8"))
+    assert "members" not in manifest
 
 
 def test_failed_runs_are_left_out(experiment: Path) -> None:
@@ -275,6 +288,9 @@ def test_failed_runs_are_left_out(experiment: Path) -> None:
         ("{baseline: other}", r"analysis: the baseline 'other' is not a condition \(base\)"),
         ("{warmup: 1}", "analysis → warmup: unknown setting"),
         ("{warmup_hours: -1}", "analysis → warmup_hours: Input should be greater than"),
+        ("{decline_start_hours: 0}", "decline_start_hours: Input should be greater than 0"),
+        ("{reference_cell: {}}", "reference_cell: give the value of every axis"),
+        ("{reference_cell: {x: 1}}", "analysis.reference_cell: the experiment has no grid"),
     ],
 )
 def test_the_analysis_section_of_an_experiment_file(
@@ -286,3 +302,118 @@ def test_the_analysis_section_of_an_experiment_file(
     )
     with pytest.raises(ExperimentError, match=message):
         load_experiment(tmp_path / "e.yaml")
+
+
+def test_the_members_of_every_run_and_their_differences(experiment: Path) -> None:
+    analysis = analyze_experiment(GASP, experiment, figures=False, clock=clock)
+    members = rows(analysis.tables["members"])
+    # Six runs of three members.
+    assert len(members) == 18
+    assert list(members[0])[:10] == [
+        "run_id",
+        "condition",
+        "cell",
+        "repetition",
+        "seed",
+        "agent",
+        "psychological_safety",
+        "initial_impression",
+        "extraversion",
+        "agreeableness",
+    ]
+    assert list(members[0])[-7:-5] == ["consultations", "messages"]
+    agents = rows(experiment / "summary" / "agents.csv")
+    speech = rows(experiment / "summary" / "agent_run.csv")
+    for member, trait, spoke in zip(members, agents, speech, strict=True):
+        assert member["run_id"] == trait["run_id"] == spoke["run_id"]
+        assert member["psychological_safety"] == trait["psychological_safety"]
+        assert member["messages"] == spoke["messages"]
+    differences = rows(analysis.tables["member_differences"])
+    # Three pairs of runs, three members each, the same in both conditions.
+    assert len(differences) == 9
+    assert {row["same_traits"] for row in differences} == {"true"}
+    by_run = {(row["run_id"], row["agent"]): row for row in members}
+    for row in differences:
+        before = by_run[row["baseline_run_id"], row["agent"]]
+        after = by_run[row["condition_run_id"], row["agent"]]
+        assert int(row["messages_difference"]) == int(after["messages"]) - int(before["messages"])
+        assert float(row["speech_per_consultation_difference"]) == pytest.approx(
+            float(after["speech_per_consultation"]) - float(before["speech_per_consultation"])
+        )
+    manifest = json.loads((analysis.path / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["members"]["traits"] == "agents"
+    assert manifest["members"]["missing_summaries"] == []
+    assert (manifest["members"]["pairs"], manifest["members"]["excluded_pairs"]) == (3, 0)
+    assert manifest["members"]["members_with_different_traits"] == 0
+    columns = manifest["tables"]["members"]["columns"]
+    assert columns["messages"] == "Messages written by the member. (summary agent_run)"
+    assert "same_traits" in manifest["tables"]["member_differences"]["columns"]
+
+
+def test_members_drawn_otherwise_are_not_compared(tmp_path: Path) -> None:
+    text = (
+        "name: small\nbase: base.yaml\nseeds: [1]\n"
+        "conditions:\n  fixed: {}\n  big_five: {personality: big_five}\n"
+    )
+    folder = run(tmp_path, GASP, text, GASP_BASE)
+    analysis = analyze_experiment(GASP, folder, figures=False, clock=clock)
+    differences = rows(analysis.tables["member_differences"])
+    assert {row["same_traits"] for row in differences} == {"false"}
+    assert {row["messages_difference"] for row in differences} == {""}
+    assert analysis.notes == (
+        "3 member rows have traits that differ between the baseline and the condition (a "
+        "condition changes how members are drawn): their differences are empty in "
+        "member_differences.csv",
+    )
+
+
+def test_an_experiment_recorded_without_the_traits_of_the_members(experiment: Path) -> None:
+    (experiment / "summary" / "agents.csv").unlink()
+    analysis = analyze_experiment(GASP, experiment, figures=False, clock=clock)
+    assert "member_differences" not in analysis.tables
+    members = rows(analysis.tables["members"])
+    assert {row["psychological_safety"] for row in members} == {""}
+    assert {row["messages"] for row in members} != {""}
+    assert len(analysis.notes) == 2
+    assert analysis.notes[0].startswith("summaries of the members missing")
+    manifest = json.loads((analysis.path / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["members"]["missing_summaries"] == ["agents"]
+    assert "pairs" not in manifest["members"]
+
+
+@pytest.mark.parametrize(
+    ("grid", "cell", "message"),
+    [
+        ("{reactions.courage.weight: [0.2, 0.4]}", "{reactions.courage.weight: 0.4}", None),
+        (
+            "{frame: {labels: [fast, slow], set: [{inertia_hours: 0.5}, {inertia_hours: 4}]}}",
+            "{frame: slow}",
+            None,
+        ),
+        (
+            "{reactions.courage.weight: [0.2, 0.4]}",
+            "{reactions.courage.weight: 0.3}",
+            r"analysis.reference_cell: 'reactions.courage.weight' has no value 0.3 \(values: "
+            r"0.2, 0.4\)",
+        ),
+        (
+            "{reactions.courage.weight: [0.2, 0.4], team_size: [3, 4]}",
+            "{team_size: 3}",
+            "every axis that varies; missing: reactions.courage.weight",
+        ),
+    ],
+)
+def test_the_reference_cell_is_checked_before_the_runs(
+    tmp_path: Path, grid: str, cell: str, message: str | None
+) -> None:
+    (tmp_path / "base.yaml").write_text(GASP_BASE, encoding="utf-8")
+    (tmp_path / "e.yaml").write_text(
+        f"name: x\nbase: base.yaml\nseeds: [1]\ngrid: {grid}\n"
+        f"analysis: {{reference_cell: {cell}}}\n",
+        encoding="utf-8",
+    )
+    if message is None:
+        assert load_experiment(tmp_path / "e.yaml").settings.analysis.reference_cell
+    else:
+        with pytest.raises(ExperimentError, match=message):
+            load_experiment(tmp_path / "e.yaml")

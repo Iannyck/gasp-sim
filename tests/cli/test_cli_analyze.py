@@ -55,7 +55,7 @@ def test_analyze_prints_the_paired_differences(gasp_experiment: Path) -> None:
     assert "  baseline: control; warm-up excluded: 0 h (metrics per time window only)" in lines
     assert "  participation, condition - baseline, 95 % Student interval:" in lines
     assert any(line.startswith("    gasp: +") and "2 pairs" in line for line in lines)
-    assert lines[-1] == "  tables: 4; figures: 5 (png)"
+    assert lines[-1] == "  tables: 6; figures: 5 (png)"
 
 
 def test_analyze_reports_settings_changed_after_the_runs(gasp_experiment: Path) -> None:
@@ -68,7 +68,7 @@ def test_analyze_reports_settings_changed_after_the_runs(gasp_experiment: Path) 
         "warmup_hours, figures"
     ) in result.output
     assert "warm-up excluded: 0.5 h" in result.output
-    assert result.output.splitlines()[-1] == "  tables: 4; figures: 0 (none)"
+    assert result.output.splitlines()[-1] == "  tables: 6; figures: 0 (none)"
 
 
 def test_analyze_stops_on_errors(tmp_path: Path) -> None:
@@ -114,3 +114,54 @@ def test_analyze_an_experiment_with_one_condition(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     assert "condition - baseline" not in result.output
     assert "  baseline: base; warm-up excluded: 0 h" in result.output
+
+
+def test_analyze_with_a_reference_cell_and_a_start_period(tmp_path: Path) -> None:
+    folder = run(
+        tmp_path,
+        TOY,
+        "name: toy\nbase: base.yaml\nseeds: [1, 2]\n"
+        "conditions:\n  low: {speaking_rule: {type: constant, probability: 0.1}}\n"
+        "  high: {speaking_rule: {type: constant, probability: 0.9}}\n"
+        "grid:\n  n_agents: [3, 4]\n",
+        "seed: 42\nhours: 1\nn_agents: 3\n",
+    )
+    command = ["analyze", str(folder), "--no-figures", "--reference-cell", "n_agents=4"]
+    result = CliRunner().invoke(make_app(lambda: TOY), [*command, "--decline-start-hours", "0.5"])
+    assert result.exit_code == 0, result.output
+    assert (
+        "  reference cell: cell 1: n_agents=4; every cell compared with it in cell_differences.csv"
+    ) in result.output
+    assert "decline_start_hours, reference_cell" in result.output
+    assert result.output.splitlines()[-1] == "  tables: 6; figures: 0 (none)"
+    wrong = CliRunner().invoke(make_app(lambda: TOY), [*command[:-1], "n_agents=5"])
+    assert wrong.exit_code == 1
+    assert "error: reference_cell: 'n_agents' has no value 5 (values: 3, 4)" in wrong.output
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        (["n_agents"], "write AXIS=VALUE, got 'n_agents'"),
+        (["=3"], "write AXIS=VALUE, got '=3'"),
+        (["n_agents=3", "n_agents=4"], "'n_agents' is given twice"),
+    ],
+)
+def test_reference_cells_that_are_badly_written(
+    gasp_experiment: Path, values: list[str], message: str
+) -> None:
+    options = [item for value in values for item in ("--reference-cell", value)]
+    result = CliRunner().invoke(app, ["analyze", str(gasp_experiment), *options])
+    assert result.exit_code == 2
+    assert message in result.output
+
+
+def test_analyze_prints_the_notes_on_the_members(gasp_experiment: Path, tmp_path: Path) -> None:
+    import shutil
+
+    folder = Path(shutil.copytree(gasp_experiment, tmp_path / "copy"))
+    (folder / "summary" / "agents.csv").unlink()
+    result = CliRunner().invoke(app, ["analyze", str(folder), "--no-figures"])
+    assert result.exit_code == 0, result.output
+    assert "note: summaries of the members missing" in result.output
+    assert "note: member_differences.csv not written" in result.output

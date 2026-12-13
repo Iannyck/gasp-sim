@@ -9,6 +9,7 @@ from gasp_sim.analysis.metrics import (
     CurveMetric,
     Gini,
     MetricError,
+    PeriodBoundaryError,
     PeriodChange,
     PeriodMean,
     PositionedMetric,
@@ -243,3 +244,40 @@ def test_a_period_change_checks_its_summaries_and_settings() -> None:
         PeriodChange("d", "D.", column="part", weight=None, early_windows=0)
     with pytest.raises(ValueError, match="late_share must be between 0 and 1"):
         PeriodChange("d", "D.", column="part", weight=None, late_share=1.0)
+
+
+def test_a_period_change_with_a_start_period_given_in_ticks() -> None:
+    run = ten_windows([0.4, 0.2, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.2, 0.3])
+    # Two windows of 6 ticks at the start (0.4 and 0.2), against the last fifth.
+    longer = PeriodChange("d", "D.", column="part", weight="updates", start_ticks=12)
+    assert longer.values(run, 0)[SINGLE] == pytest.approx(0.3 - 0.25)
+    # After a warm-up of one window, the start is windows 1 and 2.
+    assert longer.values(run, 6)[SINGLE] == pytest.approx(0.25 - 0.25)
+    # The start period replaces early_windows.
+    same = PeriodChange("d", "D.", column="part", weight="updates", early_windows=5, start_ticks=6)
+    assert same.values(run, 0) == DECLINE.values(run, 0)
+
+
+def test_a_start_period_must_end_where_a_window_starts() -> None:
+    longer = PeriodChange("d", "D.", column="part", weight="updates", start_ticks=9)
+    with pytest.raises(PeriodBoundaryError, match=r"\(9 ticks after the warm-up\)") as caught:
+        longer.values(ten_windows([0.4, 0.3, 0.2]), 6)
+    # The windows kept after the warm-up.
+    assert caught.value.starts == (6, 12)
+    with pytest.raises(PeriodBoundaryError):
+        # The start period would cover the whole run.
+        PeriodChange("d", "D.", column="part", weight=None, start_ticks=18).values(
+            ten_windows([0.4, 0.3, 0.2]), 0
+        )
+    with pytest.raises(ValueError, match="start_ticks must be at least 1"):
+        PeriodChange("d", "D.", column="part", weight=None, start_ticks=0)
+
+
+def test_a_start_period_too_long_for_the_end_period_gives_no_value() -> None:
+    run = ten_windows([0.1 * index for index in range(10)])
+    # Eight windows at the start and the last two at the end: they fit.
+    fits = PeriodChange("d", "D.", column="part", weight="updates", start_ticks=48)
+    assert fits.values(run, 0)[SINGLE] == pytest.approx(0.35 - 0.85)
+    # Nine windows at the start leave one for the end, which needs two.
+    longer = PeriodChange("d", "D.", column="part", weight="updates", start_ticks=54)
+    assert longer.values(run, 0) == {SINGLE: None}

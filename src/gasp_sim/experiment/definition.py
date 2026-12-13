@@ -10,6 +10,7 @@ model:
 - the observation tables and summaries to record (ADR-0015);
 - which values of the run summaries to show when a run ends (the *headline*);
 - the metrics compared between the conditions of an experiment (ADR-0024);
+- the summaries that give one row per member, joined by the analysis (ADR-0026);
 - further checks of a loaded configuration that only the model can make, reported as
   warnings.
 
@@ -26,6 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from gasp_sim.analysis.members import MemberSummaries
 from gasp_sim.analysis.metrics import Metric, PeriodMean, RunValue
 from gasp_sim.config.loader import ConfigIssue, LoadedConfig, load_config, parse_config
 from gasp_sim.config.schema import RunSettings
@@ -75,6 +77,10 @@ class ModelDefinition[S: RunSettings]:
     cell_metrics : tuple of str
         Metrics compared across the cells of a grid (table ``cells`` and the figures across
         cells, ADR-0025); each gives one value per run. By default the primary metric.
+    members : MemberSummaries or None
+        Summaries of the whole run with one row per member: the analysis joins them in
+        ``members.csv`` and compares members between conditions in
+        ``member_differences.csv`` (ADR-0026). ``None`` if the model has none.
 
     Raises
     ------
@@ -83,7 +89,9 @@ class ModelDefinition[S: RunSettings]:
         metric is invalid: its name is not unique or not made of lowercase letters, digits
         and ``_``, it reads a summary the model does not have, or the primary metric is
         not one of the metrics, or a metric across cells is not a metric with one value
-        per run.
+        per run; or if the summaries of the members are not summaries of the whole run
+        with the column of the member, share another column, or a column compared is not
+        a numeric column of their results.
     """
 
     name: str
@@ -98,6 +106,7 @@ class ModelDefinition[S: RunSettings]:
     metrics: tuple[Metric, ...] = ()
     primary_metric: str | None = None
     cell_metrics: tuple[str, ...] = ()
+    members: MemberSummaries | None = None
 
     def __post_init__(self) -> None:
         """Check the headline values and the metrics against the summaries."""
@@ -113,6 +122,64 @@ class ModelDefinition[S: RunSettings]:
                     "of a summary of the whole run."
                 )
         self._check_metrics()
+        self._check_members()
+
+    def _check_members(self) -> None:
+        if self.members is None:
+            return
+        where = f"Members of model {self.name!r}"
+        found = {summary.name: summary for summary in self.summaries if summary.per == "run"}
+        seen: dict[str, str] = {}
+        for name in self.members.summaries:
+            if name not in found:
+                raise ValueError(f"{where}: {name!r} is not a summary of the whole run.")
+            if self.members.summaries.count(name) > 1:
+                raise ValueError(f"{where}: summary {name!r} is named twice.")
+            columns = [column.name for column in found[name].columns]
+            if self.members.column not in columns:
+                raise ValueError(
+                    f"{where}: summary {name!r} has no column {self.members.column!r}."
+                )
+            for column in columns:
+                if column != self.members.column and column in seen:
+                    raise ValueError(
+                        f"{where}: column {column!r} is in summaries {seen[column]!r} and "
+                        f"{name!r}; give it another name in one of them."
+                    )
+                seen[column] = name
+        numeric = {
+            column.name
+            for name in self.members.results
+            for column in found[name].columns
+            if column.type in ("integer", "number") and column.name != self.members.column
+        }
+        for column in self.members.compared:
+            if column not in numeric:
+                raise ValueError(
+                    f"{where}: {column!r} is not a numeric column of the summaries of results."
+                )
+
+    def member_columns(self) -> dict[str, tuple[str, ...]]:
+        """Return the columns of every summary of the members, by name (ADR-0026)."""
+        if self.members is None:
+            return {}
+        return {
+            summary.name: tuple(column.name for column in summary.columns)
+            for summary in self.summaries
+            if summary.name in self.members.summaries
+        }
+
+    def member_descriptions(self) -> dict[str, str]:
+        """Return the description of every column of the summaries of the members."""
+        if self.members is None:
+            return {}
+        return {
+            column.name: f"{column.description} (summary {summary.name})"
+            for summary in self.summaries
+            if summary.name in self.members.summaries
+            for column in summary.columns
+            if column.name != self.members.column
+        }
 
     def _check_metrics(self) -> None:
         per = {summary.name: summary.per for summary in self.summaries}

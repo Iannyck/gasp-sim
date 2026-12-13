@@ -19,7 +19,7 @@ from gasp_sim.analysis.metrics import SINGLE, Value
 from gasp_sim.analysis.stats import MeanSummary
 from gasp_sim.recording.tables import format_value
 
-__all__ = ["TABLES", "parse_value", "read_table", "write_tables"]
+__all__ = ["TABLES", "parse_value", "read_table", "write_csv", "write_tables"]
 
 _INTEGER = re.compile(r"-?[0-9]+")
 
@@ -110,6 +110,46 @@ TABLES: dict[str, tuple[str, dict[str, str]]] = {
             "{metric}_ci_high": "Upper bound of the 95 % Student interval of the difference.",
             "{metric}_pairs": "Pairs of runs compared for {metric}.",
             "warmup_hours": "Working hours excluded from the start of every run.",
+            "as_declared": "Whether the settings of the analysis are those of the experiment file.",
+        },
+    ),
+    "cell_differences": (
+        "Every cell compared with the reference cell, repetition by repetition (the runs of "
+        "a repetition share their seed in every cell), for the metrics compared across "
+        "cells: the difference of level in every condition, and the difference of the gains "
+        "of every condition over the baseline (an interaction) (ADR-0026). Written only with "
+        "a reference cell.",
+        {
+            "cell": "Cell of the grid compared with the reference cell, from 0.",
+            "reference_cell": "The reference cell, from 0.",
+            "condition": "Condition.",
+            "metric": "Metric compared across cells.",
+            "comparison": (
+                "level: the metric in the cell minus the metric in the reference cell, in "
+                "this condition. gain: the gain of this condition over the baseline in the "
+                "cell minus its gain in the reference cell (an interaction)."
+            ),
+            "baseline": "For gain, the condition the gains are measured from; empty for level.",
+            "pairs": "Repetitions compared.",
+            "excluded_pairs": "Repetitions left out: a run failed or has no value.",
+            "reference_mean": (
+                "Mean in the reference cell over the repetitions kept: of the metric (level) "
+                "or of the gain (gain)."
+            ),
+            "cell_mean": (
+                "Mean in the cell over the repetitions kept: of the metric (level) or of the "
+                "gain (gain)."
+            ),
+            "difference": "Mean of the differences (cell - reference cell).",
+            "difference_sd": "Standard deviation of the differences.",
+            "ci_low": "Lower bound of the 95 % Student interval of the mean difference.",
+            "ci_high": "Upper bound of the 95 % Student interval of the mean difference.",
+            "positive_share": "Share of the repetitions where the cell is above the reference.",
+            "warmup_hours": "Working hours excluded from the start of every run.",
+            "decline_start_hours": (
+                "Length of the start period of the decline after the warm-up, in working "
+                "hours; empty: the first time window."
+            ),
             "as_declared": "Whether the settings of the analysis are those of the experiment file.",
         },
     ),
@@ -253,6 +293,31 @@ def write_tables(result: AnalysisResult, directory: Path, *, as_declared: bool) 
         paths["cells"] = _write(
             directory, "cells", grid, _cell_rows(result, as_declared), result.across_cells
         )
+    if result.reference_cell is not None:
+        differences = [
+            [
+                *place(row.cell),
+                row.reference_cell,
+                row.condition,
+                row.metric,
+                row.comparison,
+                row.baseline,
+                row.difference.count,
+                row.excluded,
+                row.reference_mean,
+                row.cell_mean,
+                row.difference.mean,
+                row.difference.sd,
+                row.difference.low,
+                row.difference.high,
+                row.difference.positive_share,
+                result.warmup_hours,
+                result.decline_start_hours,
+                as_declared,
+            ]
+            for row in result.cell_differences
+        ]
+        paths["cell_differences"] = _write(directory, "cell_differences", grid, differences)
     return paths
 
 
@@ -324,9 +389,16 @@ def _write(
     rows: Iterable[Sequence[object]],
     metrics: Sequence[str] = (),
 ) -> Path:
+    return write_csv(directory, name, header(name, grid, metrics), rows)
+
+
+def write_csv(
+    directory: Path, name: str, columns: Sequence[str], rows: Iterable[Sequence[object]]
+) -> Path:
+    """Write ``directory/<name>.csv`` in the format of the run files; never overwrite."""
     stream = io.StringIO()
     writer = csv.writer(stream, lineterminator="\n")
-    writer.writerow(header(name, grid, metrics))
+    writer.writerow(columns)
     writer.writerows([format_value(value) for value in row] for row in rows)
     path = directory / f"{name}.csv"
     with path.open("x", encoding="utf-8", newline="") as file:

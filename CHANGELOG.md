@@ -9,6 +9,26 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Results of the members and comparisons between cells (ADR-0026):
+  - summary `agents` (`summary/agents.csv`), one row per member as at the start of the
+    run: the columns of the table `agents` without the time, recorded at both levels and
+    concatenated by experiments, so that the traits of the members are kept at the level
+    `summary`. The reference runs gain this file; their other files are unchanged;
+  - `ModelDefinition.members` (`MemberSummaries`: the summary of the traits, the
+    summaries of the results, the columns compared); GASP declares `agents`, `agent_run`,
+    and compares speech per consultation and messages;
+  - `gasp-sim analyze` writes `members.csv` (one row per member of every completed run:
+    condition, cell, repetition, seed, traits, results) and `member_differences.csv`
+    (every member, condition - baseline, in the runs of the same repetition; empty when
+    the traits of the member differ between the two runs, and reported);
+  - analysis setting `reference_cell` and option `--reference-cell AXIS=VALUE`: every
+    cell is compared with the reference cell in `cell_differences.csv`, repetition by
+    repetition, for the metrics across cells: difference of level in every condition and
+    difference of the gains over the baseline (an interaction). Checked before the runs
+    when declared in the experiment file;
+  - analysis setting `decline_start_hours` and option `--decline-start-hours H`: length of
+    the start period of the metrics of kind `PeriodChange` (the decline of participation),
+    after the warm-up; the default (the first time window) is unchanged.
 - Continuous integration also runs the tests on Windows (Python 3.14), as decided for
   version 0.1 (ADR-0023).
 - A first set of sensitivity analyses (step 7c2): 33 experiment files in

@@ -217,3 +217,81 @@ def test_maps_with_a_constant_baseline_and_missing_values(tmp_path: Path) -> Non
         "map_participation_gasp.png",
         "map_participation_decline_gasp.png",
     }
+
+
+def gasp_members(tmp_path: Path, analysis: str = "", conditions: str = "") -> Path:
+    """A GASP experiment whose members have a Big Five profile, on a grid of two cells."""
+    experiment = (
+        "name: gasp\nbase: base.yaml\nseeds: [1, 2]\n"
+        f"conditions: {{control: {{proxy: none}}, gasp: {{}}{conditions}}}\n"
+        "grid: {reactions.courage.weight: [0.2, 0.4]}\n"
+        "recording: {window_hours: 0.5}\n" + analysis
+    )
+    base = "preset: article\nseed: 42\nhours: 3\nteam_size: 4\npersonality: big_five\n"
+    return run(tmp_path, GASP, experiment, base)
+
+
+def test_cells_are_compared_with_a_declared_reference_cell(tmp_path: Path) -> None:
+    folder = gasp_members(tmp_path, "analysis: {reference_cell: {reactions.courage.weight: 0.2}}\n")
+    analysis = analyze_experiment(GASP, folder, figures=False, clock=clock)
+    assert analysis.changed == ("figures",)
+    assert analysis.result.reference_cell == 0
+    table = rows(analysis.tables["cell_differences"])
+    assert list(table[0])[:8] == [
+        "cell",
+        "reactions.courage.weight",
+        "reference_cell",
+        "condition",
+        "metric",
+        "comparison",
+        "baseline",
+        "pairs",
+    ]
+    assert [(row["condition"], row["metric"], row["comparison"]) for row in table] == [
+        ("control", "participation", "level"),
+        ("gasp", "participation", "level"),
+        ("gasp", "participation", "gain"),
+        ("control", "participation_decline", "level"),
+        ("gasp", "participation_decline", "level"),
+        ("gasp", "participation_decline", "gain"),
+    ]
+    assert {
+        (row["cell"], row["reactions.courage.weight"], row["reference_cell"]) for row in table
+    } == {("1", "0.4", "0")}
+    # The control condition has no proxy: its runs are the same in both cells.
+    control = table[0]
+    assert (control["pairs"], control["difference"], control["baseline"]) == ("2", "0.0", "")
+    gain = table[2]
+    level = table[1]
+    assert gain["baseline"] == "control"
+    assert float(gain["difference"]) == pytest.approx(float(level["difference"]))
+    assert {row["decline_start_hours"] for row in table} == {""}
+    manifest = json.loads((analysis.path / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["reference_cell"] == {
+        "cell": 0,
+        "values": {"reactions.courage.weight": "0.2"},
+    }
+    assert "comparison" in manifest["tables"]["cell_differences"]["columns"]
+
+
+def test_the_reference_cell_and_the_decline_can_be_changed_after_the_runs(tmp_path: Path) -> None:
+    folder = gasp_members(tmp_path)
+    analysis = analyze_experiment(
+        GASP,
+        folder,
+        figures=False,
+        reference_cell={"reactions.courage.weight": 0.4},
+        decline_start_hours=1.0,
+        clock=clock,
+    )
+    assert analysis.changed == ("figures", "decline_start_hours", "reference_cell")
+    assert analysis.result.reference_cell == 1
+    table = rows(analysis.tables["cell_differences"])
+    assert {row["cell"] for row in table} == {"0"}
+    assert {row["decline_start_hours"] for row in table} == {"1.0"}
+    manifest = json.loads((analysis.path / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["decline_start_hours"] == 1.0
+    with pytest.raises(AnalysisError, match=r"'reactions\.courage\.weight' has no value 0\.3"):
+        analyze_experiment(GASP, folder, reference_cell={"reactions.courage.weight": 0.3})
+    with pytest.raises(AnalysisError, match="decline_start_hours: Input should be greater than 0"):
+        analyze_experiment(GASP, folder, decline_start_hours=0.0)

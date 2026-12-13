@@ -1,6 +1,7 @@
 # ADR-0025: Tools for sensitivity analyses: linked values, replaced components, decline, maps and a stationary start
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-0026 (start period of `PeriodChange` set by the
+  analysis; comparison of the cells with a reference cell)
 - **Date:** 2026-12-09
 - **Amends:** ADR-0014 (dotted paths in overrides), ADR-0016 (metrics compared across
   cells in `ModelDefinition`), ADR-0021 (a dotted path changes one entry of a table replaced

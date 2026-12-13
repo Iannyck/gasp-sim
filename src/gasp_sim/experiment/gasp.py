@@ -7,8 +7,10 @@ configuration and what is recorded:
 - observation tables (level ``full``): ``agents``, ``message_types``, ``consultations``,
   ``messages``, ``intentions``, ``climate``, ``proxy_states`` (empty without proxy);
 - summaries (both levels): ``windows`` (one row per time window), ``run`` (one row per
-  run), ``agent_run`` (one row per member and run) and ``types`` (one row per message
-  type and run).
+  run), ``agent_run`` (one row per member and run), ``types`` (one row per message type
+  and run) and ``agents`` (one row per member, as at the start of the run: the columns of
+  the table ``agents`` without the time, so that the traits of the members are kept at the
+  level ``summary``, ADR-0026).
 
 The *mean participation* of a period is the mean, over the updates of the climate of the
 team during the period, of the participation used for the update (members who wrote during
@@ -21,16 +23,20 @@ The columns about the proxy are empty without proxy (control condition), so that
 files of both conditions have the same columns and can be compared side by side.
 
 The *metrics* compared between the conditions of an experiment (ADR-0024) are declared in
-:data:`METRICS`.
+:data:`METRICS`; the summaries joined member by member by the analysis (ADR-0026) in
+:data:`MEMBERS`.
 """
 
 from __future__ import annotations
 
+import dataclasses
+import typing
 import warnings
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from gasp_sim.analysis.members import MemberSummaries
 from gasp_sim.analysis.metrics import Gini, Metric, PeriodChange, PeriodMean, Ratio, WeightedMean
 from gasp_sim.config.base import RESERVED_COMPONENT_KEY
 from gasp_sim.config.loader import ConfigError, ConfigIssue, LoadedConfig
@@ -71,10 +77,13 @@ from gasp_sim.recording.tables import ObservationTable, Period, SummaryTable
 
 __all__ = [
     "GASP",
+    "MEMBERS",
     "SUMMARIES",
     "TABLES",
+    "AgentRow",
     "AgentRunRow",
     "AgentRunSummary",
+    "AgentSummary",
     "ParticipationRow",
     "ParticipationSummary",
     "TypeRunRow",
@@ -594,6 +603,43 @@ class AgentRunRow:
     )
 
 
+#: Row of the summary ``agents``: the fields of :class:`AgentDescribed` but ``tick`` (every
+#: member is described at tick 0), with the same descriptions and units, so that the two
+#: cannot differ (ADR-0026).
+AgentRow: type = dataclasses.make_dataclass(
+    "AgentRow",
+    [
+        (item.name, typing.get_type_hints(AgentDescribed)[item.name], field(metadata=item.metadata))
+        for item in dataclasses.fields(AgentDescribed)
+        if item.name != "tick"
+    ],
+    frozen=True,
+    slots=True,
+    module=__name__,
+)
+AgentRow.__doc__ = "One member of the team, as at the start of the run (summary ``agents``)."
+
+_AGENT_FIELDS = tuple(item.name for item in dataclasses.fields(AgentRow))
+
+
+class AgentSummary:
+    """Aggregator of :data:`AgentRow`: one row per member, in order of members."""
+
+    def __init__(self) -> None:
+        self._rows: list[object] = []
+
+    def observe(self, observation: object) -> None:
+        """Take one observation into account."""
+        if isinstance(observation, AgentDescribed):
+            self._rows.append(
+                AgentRow(**{name: getattr(observation, name) for name in _AGENT_FIELDS})
+            )
+
+    def rows(self, period: Period) -> Iterator[object]:
+        """Return one row per member."""
+        return iter(self._rows)
+
+
 class AgentRunSummary:
     """Aggregator of :class:`AgentRunRow`: one row per member, in order of members."""
 
@@ -867,6 +913,25 @@ SUMMARIES = (
         per="run",
         description="Intentions and silence of each message type over the whole run.",
     ),
+    SummaryTable(
+        "agents",
+        AgentRow,
+        AgentSummary,
+        per="run",
+        description=(
+            "One row per member of the team, as at the start of the run: the table 'agents' "
+            "without the time, kept at both levels."
+        ),
+    ),
+)
+
+#: Summaries of the members of a GASP run, joined by the analysis (ADR-0026): their traits
+#: (summary ``agents``), then their speech (summary ``agent_run``); speech per consultation
+#: and messages are compared member by member between conditions.
+MEMBERS = MemberSummaries(
+    traits="agents",
+    results=("agent_run",),
+    compared=("speech_per_consultation", "messages"),
 )
 
 
@@ -978,4 +1043,5 @@ GASP: ModelDefinition[GaspConfig] = ModelDefinition(
     metrics=METRICS,
     primary_metric="participation",
     cell_metrics=("participation", "participation_decline"),
+    members=MEMBERS,
 )

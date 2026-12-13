@@ -11,7 +11,12 @@ condition and repetition. For every metric it computes:
   repetition (the two runs share their seed), with its interval, on the scale of the
   metric and, for proportions, on the log-odds scale (:attr:`AnalysisResult.paired`);
 - for metrics computed per time window, the **curve** of every condition and of its
-  paired difference, window by window (:attr:`AnalysisResult.curves`).
+  paired difference, window by window (:attr:`AnalysisResult.curves`);
+- with a grid and a reference cell, the **differences between every cell and the
+  reference cell**, repetition by repetition (the runs of a repetition share their seed in
+  every cell), for the metrics compared across cells: the difference of level in every
+  condition, and the difference of the gains of every condition over the baseline, which
+  measures an interaction (:attr:`AnalysisResult.cell_differences`, ADR-0026).
 
 A pair is left out when one of its runs failed or has no value for the metric; on the
 log-odds scale, also when one of the values is 0 or 1. The numbers left out are given.
@@ -21,13 +26,18 @@ metrics computed per time window; the others cover the whole run, and the output
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from gasp_sim.analysis.metrics import (
+    SINGLE,
     CurveMetric,
     Metric,
     MetricError,
+    PeriodBoundaryError,
+    PeriodChange,
     PositionedMetric,
     RunTables,
     WarmupError,
@@ -37,6 +47,7 @@ from gasp_sim.analysis.stats import MeanSummary, logit, summarize
 __all__ = [
     "AnalysisError",
     "AnalysisResult",
+    "CellDifferenceRow",
     "CurveRow",
     "Design",
     "MeanRow",
@@ -191,6 +202,45 @@ class CurveRow:
 
 
 @dataclass(frozen=True, slots=True)
+class CellDifferenceRow:
+    """Difference between a cell and the reference cell, for one condition (ADR-0026).
+
+    Attributes
+    ----------
+    cell, reference_cell : int
+        The cell compared and the reference cell.
+    condition : str
+        The condition.
+    metric : str
+        A metric compared across cells.
+    comparison : {"level", "gain"}
+        ``level``: the value of the metric in the cell minus its value in the reference
+        cell, in the same condition. ``gain``: the gain of the condition over the baseline
+        in the cell minus its gain in the reference cell (an interaction).
+    baseline : str or None
+        For ``gain``, the condition the gains are measured from; ``None`` for ``level``.
+    excluded : int
+        Repetitions left out: a run failed or has no value.
+    reference_mean, cell_mean : float or None
+        Means over the repetitions kept: of the value (``level``) or of the gain (``gain``),
+        in the reference cell and in the cell.
+    difference : MeanSummary
+        Differences ``cell - reference cell``, repetition by repetition.
+    """
+
+    cell: int
+    reference_cell: int
+    condition: str
+    metric: str
+    comparison: Literal["level", "gain"]
+    baseline: str | None
+    excluded: int
+    reference_mean: float | None
+    cell_mean: float | None
+    difference: MeanSummary
+
+
+@dataclass(frozen=True, slots=True)
 class AnalysisResult:
     """Everything computed by :func:`analyze`."""
 
@@ -204,6 +254,9 @@ class AnalysisResult:
     curves: tuple[CurveRow, ...]
     positions: Mapping[str, Mapping[str, float]]
     across_cells: tuple[str, ...] = ()
+    decline_start_hours: float | None = None
+    reference_cell: int | None = None
+    cell_differences: tuple[CellDifferenceRow, ...] = ()
 
 
 type _Values = dict[str, dict[str, dict[str, float | None]]]
@@ -217,6 +270,8 @@ def analyze(
     baseline: str | None = None,
     warmup_hours: float = 0.0,
     across_cells: Sequence[str] = (),
+    decline_start_hours: float | None = None,
+    reference_cell: int | None = None,
 ) -> AnalysisResult:
     """Compare the conditions of an experiment.
 
@@ -235,13 +290,20 @@ def analyze(
     across_cells : sequence of str
         Metrics compared across the cells of the grid (ADR-0025), each with one value per
         run; kept in the result for the table ``cells`` and its figures.
+    decline_start_hours : float, optional
+        Length of the start period of the metrics of kind
+        :class:`~gasp_sim.analysis.metrics.PeriodChange`, in working hours after the
+        warm-up (ADR-0026); by default, their own start period.
+    reference_cell : int, optional
+        Cell of the grid the other cells are compared with, for the metrics across cells
+        (ADR-0026); by default, no comparison.
 
     Raises
     ------
     AnalysisError
-        If the baseline is not a condition, the warm-up is not a whole number of ticks or
-        does not end where a time window starts, or the summaries lack what a metric
-        needs.
+        If the baseline is not a condition, the warm-up or the start period of the decline
+        is not a whole number of ticks or does not end where a time window starts, the
+        reference cell is not a cell, or the summaries lack what a metric needs.
     """
     if not design.conditions:
         raise AnalysisError("the experiment has no condition")
@@ -253,11 +315,18 @@ def analyze(
         )
     if warmup_hours < 0:
         raise AnalysisError(f"the warm-up must be at least 0 hours, got {warmup_hours:g}")
+    if decline_start_hours is not None and decline_start_hours <= 0:
+        raise AnalysisError(
+            f"the start period of the decline must be longer than 0 hours, got "
+            f"{decline_start_hours:g}"
+        )
     unknown = [name for name in across_cells if name not in {metric.name for metric in metrics}]
     if unknown:
         raise AnalysisError(f"metrics across cells are not metrics: {', '.join(unknown)}")
+    if reference_cell is not None and not 0 <= reference_cell < len(design.cells):
+        raise AnalysisError(f"the reference cell {reference_cell} is not a cell of the grid")
     completed = [run for run in design.runs if run.completed]
-    values = _values(completed, tables, metrics, warmup_hours)
+    values = _values(completed, tables, metrics, warmup_hours, decline_start_hours)
     positions = _positions(completed, tables, metrics)
     groups = _groups(completed, metrics, values)
     infos = tuple(
@@ -288,16 +357,23 @@ def analyze(
         curves=_curves(design, chosen, completed, tables, metrics, warmup_hours),
         positions=positions,
         across_cells=tuple(across_cells),
+        decline_start_hours=decline_start_hours,
+        reference_cell=reference_cell,
+        cell_differences=(
+            ()
+            if reference_cell is None
+            else _cell_differences(design, chosen, reference_cell, across_cells, values)
+        ),
     )
 
 
-def _warmup_ticks(run: RunInfo, warmup_hours: float) -> int:
-    if warmup_hours == 0 or run.tick_minutes is None:
+def _ticks(run: RunInfo, hours: float, what: str) -> int:
+    if hours == 0 or run.tick_minutes is None:
         return 0
-    ticks = warmup_hours * 60 / run.tick_minutes
+    ticks = hours * 60 / run.tick_minutes
     if abs(ticks - round(ticks)) > 1e-9:
         raise AnalysisError(
-            f"the warm-up ({warmup_hours:g} h) is not a whole number of ticks of "
+            f"{what} ({hours:g} h) is not a whole number of ticks of "
             f"{run.tick_minutes} minutes (run {run.run_id})"
         )
     return round(ticks)
@@ -308,22 +384,51 @@ def _values(
     tables: Mapping[str, RunTables],
     metrics: Sequence[Metric],
     warmup_hours: float,
+    decline_start_hours: float | None = None,
 ) -> _Values:
     values: _Values = {}
     for run in runs:
         if run.run_id not in tables:
             raise AnalysisError(f"the summaries of run {run.run_id} are missing")
-        ticks = _warmup_ticks(run, warmup_hours)
+        ticks = _ticks(run, warmup_hours, "the warm-up")
+        start = (
+            None
+            if decline_start_hours is None
+            else _ticks(run, decline_start_hours, "the start period of the decline")
+        )
         values[run.run_id] = {}
         for metric in metrics:
+            used = metric
+            if start is not None and isinstance(metric, PeriodChange):
+                used = dataclasses.replace(metric, start_ticks=start)
             try:
-                found = metric.values(tables[run.run_id], ticks if metric.per_window else 0)
+                found = used.values(tables[run.run_id], ticks if metric.per_window else 0)
             except WarmupError as error:
                 raise AnalysisError(_misaligned(run, warmup_hours, error.starts)) from None
+            except PeriodBoundaryError as error:
+                raise AnalysisError(
+                    _start_misaligned(run, warmup_hours, decline_start_hours, error.starts)
+                ) from None
             except MetricError as error:
                 raise AnalysisError(f"metric {metric.name!r}, run {run.run_id}: {error}") from None
             values[run.run_id][metric.name] = found
     return values
+
+
+def _start_misaligned(
+    run: RunInfo, warmup_hours: float, start_hours: float | None, starts: Sequence[int]
+) -> str:
+    """Explain, in hours after the warm-up, where the start period of the decline may end."""
+    minutes = run.tick_minutes or 0
+    after = [start * minutes / 60 - warmup_hours for start in starts]
+    hours = ", ".join(f"{value:g}" for value in after[1:6])
+    more = ", ..." if len(after) > 6 else ""
+    return (
+        f"the start period of the decline ({start_hours:g} h after the warm-up) does not end "
+        f"where a time window starts: after the warm-up, the time windows of run "
+        f"{run.run_id} start at {hours}{more} h (recording.window_hours of the experiment); "
+        "choose one of these times, shorter than the runs"
+    )
 
 
 def _misaligned(run: RunInfo, warmup_hours: float, starts: Sequence[int]) -> str:
@@ -479,6 +584,81 @@ def _paired_row(
         difference=summarize([second - first for first, second in pairs]),
         logodds=logodds,
         logodds_excluded=logodds_excluded,
+    )
+
+
+def _cell_differences(
+    design: Design,
+    baseline: str,
+    reference: int,
+    metrics: Sequence[str],
+    values: _Values,
+) -> tuple[CellDifferenceRow, ...]:
+    """Compare every cell with the reference cell, repetition by repetition (ADR-0026)."""
+    cases = _by_case(design)
+    rows = []
+    for cell in range(len(design.cells)):
+        if cell == reference:
+            continue
+        for metric in metrics:
+            for condition in design.conditions:
+                before = cases.get((reference, condition), {})
+                after = cases.get((cell, condition), {})
+                repetitions = sorted(set(before) | set(after))
+                pairs = []
+                for repetition in repetitions:
+                    first = _value(values, before.get(repetition), metric, SINGLE)
+                    second = _value(values, after.get(repetition), metric, SINGLE)
+                    if first is not None and second is not None:
+                        pairs.append((first, second))
+                rows.append(
+                    _cell_row(cell, reference, condition, metric, "level", None, pairs, repetitions)
+                )
+            for condition in design.conditions:
+                if condition == baseline:
+                    continue
+                runs = [
+                    cases.get((reference, baseline), {}),
+                    cases.get((reference, condition), {}),
+                    cases.get((cell, baseline), {}),
+                    cases.get((cell, condition), {}),
+                ]
+                repetitions = sorted(set().union(*runs))
+                pairs = []
+                for repetition in repetitions:
+                    found = [_value(values, run.get(repetition), metric, SINGLE) for run in runs]
+                    if all(value is not None for value in found):
+                        a, b, c, d = (value or 0.0 for value in found)
+                        pairs.append((b - a, d - c))
+                rows.append(
+                    _cell_row(
+                        cell, reference, condition, metric, "gain", baseline, pairs, repetitions
+                    )
+                )
+    return tuple(rows)
+
+
+def _cell_row(
+    cell: int,
+    reference: int,
+    condition: str,
+    metric: str,
+    comparison: Literal["level", "gain"],
+    baseline: str | None,
+    pairs: Sequence[tuple[float, float]],
+    repetitions: Sequence[int],
+) -> CellDifferenceRow:
+    return CellDifferenceRow(
+        cell=cell,
+        reference_cell=reference,
+        condition=condition,
+        metric=metric,
+        comparison=comparison,
+        baseline=baseline,
+        excluded=len(repetitions) - len(pairs),
+        reference_mean=summarize([first for first, _ in pairs]).mean,
+        cell_mean=summarize([second for _, second in pairs]).mean,
+        difference=summarize([second - first for first, second in pairs]),
     )
 
 
