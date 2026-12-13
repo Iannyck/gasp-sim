@@ -33,6 +33,10 @@ uv sync
 uv run gasp-sim run examples/configs/article.yaml
 ```
 
+The tests run on Linux, macOS and Windows. On Windows, the same commands work in
+PowerShell. When the output of a command is redirected to a file, the arrow `→` of error
+messages (`expression → climate_weight`) may show as `→`: only the display differs.
+
 To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Quick start (no coding required)

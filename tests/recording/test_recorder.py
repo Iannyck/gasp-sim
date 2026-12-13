@@ -240,6 +240,12 @@ def test_saved_configuration_loads_back(tmp_path: Path) -> None:
     assert parse_config(text, Settings, Registry()).config == loaded.config
 
 
+def test_saved_configuration_has_unix_line_endings(tmp_path: Path) -> None:
+    # Written in text mode, the file would get "\r\n" on Windows and differ by system.
+    recorder = record(tmp_path, "recording: {window_hours: 2}\n")
+    assert b"\r" not in (recorder.path / "config.yaml").read_bytes()
+
+
 def test_configuration_warnings_are_in_the_manifest(tmp_path: Path) -> None:
     recorder = record(tmp_path, "recording: {window_hours: 1.03}\n")
     assert manifest(recorder)["configuration"]["warnings"] == [
@@ -407,7 +413,7 @@ def test_same_configuration_and_seed_give_identical_files(tmp_path: Path) -> Non
     first = record(tmp_path / "a", "recording: {window_hours: 3}\n", days=2)
     second = record(tmp_path / "b", "recording: {window_hours: 3}\n", days=2)
     names = sorted(
-        str(path.relative_to(first.path))
+        path.relative_to(first.path).as_posix()
         for path in first.path.rglob("*")
         if path.is_file() and path.name != "manifest.json"
     )

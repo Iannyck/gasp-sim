@@ -426,3 +426,43 @@ def test_the_number_of_processes_on_python_3_12(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.delattr(batch.os, "process_cpu_count", raising=False)
     monkeypatch.setattr(batch.os, "cpu_count", lambda: 4)
     assert default_jobs() == 3
+
+
+def test_the_number_of_processes_is_limited_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(batch.os, "process_cpu_count", lambda: 128, raising=False)
+    monkeypatch.setattr(batch.sys, "platform", "linux")
+    assert default_jobs() == 127
+    monkeypatch.setattr(batch.sys, "platform", "win32")
+    assert default_jobs() == batch.WINDOWS_MAX_PROCESSES == 61
+    monkeypatch.setattr(batch.os, "process_cpu_count", lambda: 8, raising=False)
+    assert default_jobs() == 7
+
+
+def test_a_pool_never_gets_more_processes_than_windows_allows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workers: list[int] = []
+
+    class Pool:
+        """Records the number of processes asked for and runs the tasks here."""
+
+        def __init__(self, max_workers: int, mp_context: object) -> None:
+            workers.append(max_workers)
+
+        def __enter__(self) -> "Pool":
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            return None
+
+        def map(self, function: Any, tasks: Any, chunksize: int) -> Any:
+            return map(function, tasks)
+
+    monkeypatch.setattr(batch, "ProcessPoolExecutor", Pool)
+    monkeypatch.setattr(batch, "_execute", lambda task: task)
+    tasks: Any = list(range(100))
+    monkeypatch.setattr(batch.sys, "platform", "win32")
+    assert list(batch._execute_all(tasks, 80)) == tasks
+    monkeypatch.setattr(batch.sys, "platform", "darwin")
+    assert list(batch._execute_all(tasks, 80)) == tasks
+    assert workers == [61, 80]

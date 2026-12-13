@@ -128,7 +128,11 @@ def make_app(model: Callable[[], ModelDefinition[Any]] = default_model) -> typer
             result = run_single(definition, loaded, output, run_id=run_id)
         except RunFailedError as error:
             _fail(f"error: {error}\npartial results: {error.path}")
-        except (ValueError, FileExistsError) as error:
+        except FileExistsError as error:
+            # The message of the system differs from one system to another ("[Errno 17]
+            # File exists", "[WinError 183] Cannot create a file..."): say it in our words.
+            _fail(f"error: the directory of the run already exists: {error.filename}")
+        except ValueError as error:
             _fail(f"error: {error}")
         typer.echo(f"results: {result.path}")
         for column, value in result.headline:

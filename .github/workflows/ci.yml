@@ -34,20 +34,23 @@ jobs:
 
   tests:
     # The Linux job names are kept unchanged so that existing required
-    # status checks keep matching; only the macOS job gets a prefix.
+    # status checks keep matching; only the macOS and Windows jobs get a prefix.
     name: >-
-      Tests (${{ matrix.os == 'macos-latest' && 'macOS, ' || '' }}Python
-      ${{ matrix.python-version }})
+      Tests (${{ matrix.os == 'macos-latest' && 'macOS, ' || matrix.os ==
+      'windows-latest' && 'Windows, ' || '' }}Python ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
         python-version: ["3.12", "3.13", "3.14", "3.15"]
-        # macOS is tested on one Python version only: version-specific
-        # problems already show up on Linux, platform-specific ones on 3.14.
+        # macOS and Windows are tested on one Python version only:
+        # version-specific problems already show up on Linux, platform-specific
+        # ones on 3.14.
         include:
           - os: macos-latest
+            python-version: "3.14"
+          - os: windows-latest
             python-version: "3.14"
     env:
       HYPOTHESIS_PROFILE: ci

@@ -186,13 +186,18 @@ def test_run_stops_on_invalid_files_without_creating_anything(tmp_path: Path) ->
 
 @pytest.mark.parametrize(
     ("run_id", "message"),
-    [("../escape", "error: Invalid run identifier"), ("taken", "error: [Errno 17]")],
+    [
+        ("../escape", "error: Invalid run identifier"),
+        ("taken", "error: the directory of the run already exists: "),
+    ],
 )
 def test_run_reports_unusable_run_identifiers(tmp_path: Path, run_id: str, message: str) -> None:
     (tmp_path / "taken").mkdir()
     code, _, errors = invoke(["run", str(DEFAULT), "--output", str(tmp_path), "--run-id", run_id])
     assert code == 1
     assert errors.startswith(message)
+    if run_id == "taken":
+        assert str(tmp_path / "taken") in errors
 
 
 def test_run_reports_failures_and_partial_results(tmp_path: Path) -> None:
