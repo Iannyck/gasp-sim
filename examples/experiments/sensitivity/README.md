@@ -65,7 +65,7 @@ only in the files with the intercept unchanged.
 One file:
 
     uv run gasp-sim experiment examples/experiments/sensitivity/e1/climate_weight_a.yaml
-    uv run gasp-sim analyze results/e1_climate_weight_a-<date>-<time>
+    uv run gasp-sim analyze results/e1_climate_weight_a-YYYYMMDD-HHMMSS
 
 Every file, in a shell (Linux, macOS):
 

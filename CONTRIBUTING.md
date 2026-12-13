@@ -40,9 +40,9 @@ uv run sphinx-build -W -b html docs docs/_build/html   # documentation
 Property-based tests use Hypothesis. Locally they explore new examples on each run; in
 continuous integration they are deterministic (`HYPOTHESIS_PROFILE=ci`).
 
-Continuous integration runs the tests on Linux with Python 3.12 to 3.15, and on macOS
-with Python 3.14; the other checks run on Linux only, as they do not depend on the
-operating system. Windows is not tested yet.
+Continuous integration runs the tests on Linux with Python 3.12 to 3.15, and on macOS and
+Windows with Python 3.14; the other checks run on Linux only, as they do not depend on the
+operating system.
 
 ## Conventions
 
@@ -66,6 +66,27 @@ operating system. Windows is not tested yet.
   (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`…).
 - Versions follow [Semantic Versioning](https://semver.org/); notable changes go in
   `CHANGELOG.md`.
+
+## Releasing
+
+Releases are published on GitHub only (not on PyPI). For version X.Y.Z:
+
+1. On a branch `release/X.Y.Z`, set the version in `pyproject.toml` and `CITATION.cff`
+   (with `date-released`), run `uv lock`, and turn `[Unreleased]` of `CHANGELOG.md` into
+   `[X.Y.Z] - date`, with a new empty `[Unreleased]` and the comparison links at the end.
+   A test checks that these agree.
+2. Open a pull request; merge it once continuous integration passes.
+3. On GitHub, *Releases > Draft a new release*: create the tag `vX.Y.Z` on `main` when
+   publishing, title *gasp-sim X.Y.Z*, paste the release notes.
+4. Download the archive *Source code (zip)* of the release, unzip it, and check that
+   `uv sync` and `uv run gasp-sim run examples/configs/article.yaml` work.
+5. On a branch, set the version of `main` to the next development version (for example
+   `0.2.0.dev0`), so that runs made with later code do not record the version of the
+   release.
+
+**A published tag is never moved or deleted**, even to fix a mistake: a mistake is fixed
+by a new version (for example 0.1.1). A rule on tags `v*` in the settings of the
+repository can enforce it.
 
 ## Architecture decisions
 

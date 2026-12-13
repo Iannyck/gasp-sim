@@ -8,7 +8,7 @@
 # assumptions, not empirical findings (see the README of this folder).
 #
 #   uv run gasp-sim experiment examples/experiments/sensitivity/e1/lifetime_benchmark_ai.yaml
-#   uv run gasp-sim analyze results/e1_lifetime_benchmark_ai-<date>-<time>
+#   uv run gasp-sim analyze results/e1_lifetime_benchmark_ai-YYYYMMDD-HHMMSS
 
 name: e1_lifetime_benchmark_ai
 base: ../frames/article_intentions_stationary.yaml

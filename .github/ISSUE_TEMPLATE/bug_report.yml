@@ -1,0 +1,57 @@
+name: Bug report
+description: Something fails, or gives a result that looks wrong.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Thank you for reporting a problem. A few details help to find it quickly; leave
+        out what you do not know.
+  - type: input
+    id: version
+    attributes:
+      label: Version of gasp-sim
+      description: >-
+        The release you downloaded (for example 0.1.0), or the version printed by
+        `uv run gasp-sim --version`.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Windows
+        - Linux
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command you ran
+      description: The command, and the configuration or experiment file if it is yours.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: The message printed, or the result that looks wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: textarea
+    id: files
+    attributes:
+      label: Other details
+      description: >-
+        Anything else that may help, such as the `manifest.json` of the run or of the
+        experiment (drag the file here).

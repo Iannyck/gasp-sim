@@ -10,7 +10,7 @@
 # assumptions, not empirical findings (see the README of this folder).
 #
 #   uv run gasp-sim experiment examples/experiments/sensitivity/e1/initial_intentions_d.yaml
-#   uv run gasp-sim analyze results/e1_initial_intentions_d-<date>-<time>
+#   uv run gasp-sim analyze results/e1_initial_intentions_d-YYYYMMDD-HHMMSS
 
 name: e1_initial_intentions_d
 base: ../frames/default_stationary.yaml

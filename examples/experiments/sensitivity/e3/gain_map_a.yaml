@@ -10,7 +10,7 @@
 # assumptions, not empirical findings (see the README of this folder).
 #
 #   uv run gasp-sim experiment examples/experiments/sensitivity/e3/gain_map_a.yaml
-#   uv run gasp-sim analyze results/e3_gain_map_a-<date>-<time>
+#   uv run gasp-sim analyze results/e3_gain_map_a-YYYYMMDD-HHMMSS
 
 name: e3_gain_map_a
 base: ../../../configs/article.yaml

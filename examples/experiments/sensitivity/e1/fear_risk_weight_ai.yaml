@@ -9,7 +9,7 @@
 # assumptions, not empirical findings (see the README of this folder).
 #
 #   uv run gasp-sim experiment examples/experiments/sensitivity/e1/fear_risk_weight_ai.yaml
-#   uv run gasp-sim analyze results/e1_fear_risk_weight_ai-<date>-<time>
+#   uv run gasp-sim analyze results/e1_fear_risk_weight_ai-YYYYMMDD-HHMMSS
 
 name: e1_fear_risk_weight_ai
 base: ../frames/article_intentions_stationary.yaml

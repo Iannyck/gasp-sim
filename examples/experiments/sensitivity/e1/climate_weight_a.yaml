@@ -9,7 +9,7 @@
 # assumptions, not empirical findings (see the README of this folder).
 #
 #   uv run gasp-sim experiment examples/experiments/sensitivity/e1/climate_weight_a.yaml
-#   uv run gasp-sim analyze results/e1_climate_weight_a-<date>-<time>
+#   uv run gasp-sim analyze results/e1_climate_weight_a-YYYYMMDD-HHMMSS
 
 name: e1_climate_weight_a
 base: ../../../configs/article.yaml
