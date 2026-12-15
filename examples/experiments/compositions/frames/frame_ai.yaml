@@ -1,0 +1,26 @@
+# Frame AI of the study of compositions (option O1, exploratory): the setting of the
+# article with the default speech model "intentions", as frame AI of the sensitivity
+# analyses (../../sensitivity/frames/article_intentions_stationary.yaml), with members who
+# have a personality. It checks whether the direction of the main contrasts of plans A1
+# and A2 holds with a climate shared by everyone that changes within a few cycles
+# (inertia 0.5 h, 50 working hours), instead of the individual and slow climate of
+# frame P.
+#
+# The preset "article" gives every member a sensitivity of 1 to the alert and a courage of
+# 0.2. With a personality, the sensitivity is the agreeableness of the member (0.5 on
+# average), so the courage is 0.4, as in frame P: a member of agreeableness 0.5 gets the
+# courage of the article (0.4 x 0.5 = 0.2).
+
+preset: [article, intentions]
+seed: 42
+initial_intentions: stationary
+
+personality:
+  type: big_five
+  traits:
+    extraversion: {type: beta, mean: 0.5, sd: 0.15}
+    agreeableness: {type: beta, mean: 0.5, sd: 0.15}
+    neuroticism: {type: beta, mean: 0.5, sd: 0.15}
+
+reactions:
+  courage: {type: climate, weight: 0.4}

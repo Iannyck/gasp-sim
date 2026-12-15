@@ -1,0 +1,80 @@
+# Study of compositions, plan A2: do extraverted colleagues draw introverts into speaking
+# through the climate? Does the proxy help introverts most? (question Q2)
+#
+# Teams written member by member (personality "listed"); every trait not named is 0.5.
+# Members 0 to 3 are introverts (extraversion 0.2) in every cell: they are the same people
+# throughout (same profile, same seed). Only their colleagues, members 4 to 7, change:
+# introverted (0.2), neutral (0.5, the reference) or extraverted (0.8). Any difference in
+# the speech of members 0 to 3 between cells goes through the channel: it emerges from the
+# model, it is not set by the links from traits to parameters. Within a cell, the gap
+# between introverts and extraverts is mostly set by construction (extraversion gives the
+# propensity to speak).
+#
+# Values 0.2 and 0.8 are a choice of the plan of the study, not empirical values.
+#
+# Conditions: control (no proxy), GASP (courage "climate", the frame's), and GASP with the
+# courage "fear" (option O2, exploratory).
+#
+# Seeds 10001 to 11000, paired across conditions and cells. Results of the model under its
+# assumptions, not empirical findings (see the README of this folder).
+#
+#   uv run gasp-sim experiment examples/experiments/compositions/a2_introverts_colleagues.yaml --dry-run
+#   uv run gasp-sim experiment examples/experiments/compositions/a2_introverts_colleagues.yaml
+#   uv run gasp-sim analyze results/compositions_a2_introverts_colleagues-YYYYMMDD-HHMMSS
+
+name: compositions_a2_introverts_colleagues
+base: frames/frame_p.yaml
+seeds: {first: 10001, count: 1000}
+
+conditions:
+  control: {proxy: none}                                     # no affective proxy
+  gasp: {}                                                   # the frame as it is
+  gasp_fear: {reactions.courage: {type: fear, weight: 0.8}}  # option O2, exploratory
+
+grid:
+  colleagues:
+    labels: [introverted colleagues, neutral colleagues, extraverted colleagues]
+    set:
+      - personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}   # members 0 to 3:
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}   # introverts, the
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}   # same in every
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}   # cell
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}   # members 4 to 7:
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}   # introverted
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}   # colleagues
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+      - personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # members 4 to 7:
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # neutral
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # colleagues
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+      - personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.8, agreeableness: 0.5, neuroticism: 0.5}   # members 4 to 7:
+            - {extraversion: 0.8, agreeableness: 0.5, neuroticism: 0.5}   # extraverted
+            - {extraversion: 0.8, agreeableness: 0.5, neuroticism: 0.5}   # colleagues
+            - {extraversion: 0.8, agreeableness: 0.5, neuroticism: 0.5}
+
+# One window per cycle of 30 minutes; no warm-up (metrics of the team and of the members
+# cover the same period); decline from the first two hours, read against the reference
+# cell (ADR-0026).
+recording: {window_hours: 0.5}
+analysis:
+  baseline: control
+  warmup_hours: 0
+  decline_start_hours: 2
+  reference_cell: {colleagues: neutral colleagues}

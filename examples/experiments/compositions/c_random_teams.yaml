@@ -1,0 +1,38 @@
+# Study of compositions, plan C (exploratory): teams drawn at random, then the gain of the
+# proxy of every repetition related to the composition drawn (means, spreads and extremes
+# of extraversion, agreeableness and neuroticism). It describes the natural variety of the
+# teams of the model and checks that the conclusions of plans A and B do not hold only for
+# the teams chosen.
+#
+# Traits drawn for every member (personality "big_five", the frame's distributions). The
+# runs record what the link needs: summary/agents.csv (traits of every member) and
+# summary/run.csv (mean traits of every team); gasp-sim analyze gives the paired gain of
+# every repetition in run_values.csv. Relating the two is not yet in gasp-sim analyze (need
+# N4 of the study); it can be added after the runs.
+#
+# Expected by construction (plan, criterion K3): the gain grows with the mean
+# agreeableness of the team. Seeds 10001 to 11000 give exactly the runs of the reference
+# cells of plans B1 and B2 (criterion K2).
+#
+# Seeds 10001 to 12000, paired across conditions. Results of the model under its
+# assumptions, not empirical findings (see the README of this folder).
+#
+#   uv run gasp-sim experiment examples/experiments/compositions/c_random_teams.yaml --dry-run
+#   uv run gasp-sim experiment examples/experiments/compositions/c_random_teams.yaml
+#   uv run gasp-sim analyze results/compositions_c_random_teams-YYYYMMDD-HHMMSS
+
+name: compositions_c_random_teams
+base: frames/frame_p.yaml
+seeds: {first: 10001, count: 2000}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp: {}                 # the frame as it is
+
+# One window per cycle of 30 minutes; no warm-up; decline from the first two hours
+# (ADR-0026). Without a grid there is no reference cell.
+recording: {window_hours: 0.5}
+analysis:
+  baseline: control
+  warmup_hours: 0
+  decline_start_hours: 2

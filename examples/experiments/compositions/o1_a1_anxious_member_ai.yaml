@@ -1,0 +1,90 @@
+# Study of compositions, option O1 (exploratory): plan A1 in frame AI. Same conditions,
+# compositions and seeds as a1_anxious_member.yaml; only the frame changes (the setting of
+# the article with the speech model "intentions": a climate shared by everyone that
+# changes within a few cycles, 50 working hours). It checks whether the direction of the
+# main contrasts of plan A1 holds in that frame. The decline of participation starts with
+# the first window (default): in a frame where the climate changes quickly, a longer start
+# absorbs the decline (ADR-0026).
+#
+# Plan A1: does a very anxious member silence the team through the climate, or do the
+# others carry them? Does the proxy change this? (question Q1)
+#
+# Teams written member by member (personality "listed"); every trait not named is 0.5.
+# Only members 0 and 1 change from one composition to the next; members 2 to 7 are the
+# same people in every cell (same profile, same seed, hence the same psychological safety,
+# initial impression and random draws). Any difference in their speech between cells goes
+# through the channel (climate perceived, exposure to the dog): it emerges from the model,
+# it is not set by the links from traits to parameters. The difference of the anxious
+# members themselves mixes both.
+#
+# Neuroticism 0.9 gives a fear of isolation of 0.9 instead of 0.5: for a message of social
+# risk 1, log-odds lower by 0.8 (fear_risk_weight 2). The value is a choice of the plan of
+# the study, not an empirical value.
+#
+# Conditions: control (no proxy), GASP (courage "climate", the frame's), and GASP with the
+# courage "fear" (option O2, exploratory): who gains most depends on the form of courage,
+# since "fear" lowers the fear in proportion to it.
+#
+# Seeds 10001 to 11000, paired across conditions and cells. Results of the model under its
+# assumptions, not empirical findings (see the README of this folder).
+#
+#   uv run gasp-sim experiment examples/experiments/compositions/o1_a1_anxious_member_ai.yaml --dry-run
+#   uv run gasp-sim experiment examples/experiments/compositions/o1_a1_anxious_member_ai.yaml
+#   uv run gasp-sim analyze results/compositions_o1_a1_anxious_member_ai-YYYYMMDD-HHMMSS
+
+name: compositions_o1_a1_anxious_member_ai
+base: frames/frame_ai.yaml
+seeds: {first: 10001, count: 1000}
+
+conditions:
+  control: {proxy: none}                                     # no affective proxy
+  gasp: {}                                                   # the frame as it is
+  gasp_fear: {reactions.courage: {type: fear, weight: 0.8}}  # option O2, exploratory
+
+grid:
+  composition:
+    labels: [neutral, one anxious, two anxious]
+    set:
+      - personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # member 0
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # member 1
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # members 2 to 7:
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # the same in
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # every cell
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+      - personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.9}   # member 0: anxious
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # member 1
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+      - personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.9}   # member 0: anxious
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.9}   # member 1: anxious
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+
+# One window per cycle of 30 minutes; no warm-up, so that the metrics of the team cover the
+# same period as those of the members (whole run). The decline of participation starts
+# with the first window (one cycle; the climate of this frame changes quickly) and is read
+# against the reference cell (ADR-0026).
+recording: {window_hours: 0.5}
+analysis:
+  baseline: control
+  warmup_hours: 0
+  reference_cell: {composition: neutral}

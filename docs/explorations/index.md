@@ -9,4 +9,5 @@ recorded in an ADR.
 :maxdepth: 1
 
 sensitivity-analyses
+composition-study-plan
 ```
