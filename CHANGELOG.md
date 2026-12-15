@@ -7,6 +7,15 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The plan of the study of compositions (how the effect of the proxy depends on the
+  personalities in the team), written before any run:
+  `docs/explorations/composition-study-plan.md`, and its 8 experiment files in
+  `examples/experiments/compositions/` (76 000 runs, to be run with version 0.1.0), with
+  two base files of frames, a README and a test of the files. No setting of the simulator
+  is changed.
+
 ## [0.1.0] - 2026-12-13
 
 First test version, published on GitHub for colleagues to try (not on PyPI). It runs the

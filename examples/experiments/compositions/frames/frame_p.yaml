@@ -1,0 +1,46 @@
+# Frame P of the study of compositions: the defaults of the simulator (as in
+# examples/configs/default.yaml), with two changes:
+#
+# - members start from the stationary state of their intentions (ADR-0025): with an empty
+#   start, nobody has anything to say at the first consultation and the decline of
+#   participation is negative by construction;
+# - the dog becomes sad when fewer than half of the members wrote during the last
+#   30 minutes (trigger "participation", threshold 0.5), instead of after a whole cycle
+#   without any message (trigger "silence"). In a team of eight a silent cycle almost never
+#   happens, and with the silence trigger the effect of the proxy is almost nil (+0.005;
+#   report of the sensitivity analyses, section 2.6), too small to compare compositions.
+#
+# Why this frame: neuroticism acts only through the social risk of the messages (the term
+# fear x risk), so the speech model must have typed messages ("intentions", the default);
+# with the individual memory of the climate, each member perceives the others (themselves
+# excluded), which is how a member's speech can reach their colleagues.
+#
+# The components are named with their values, so that the grid of an experiment can
+# change a setting inside them (ADR-0018): the blocks of the traits, in particular, are
+# written with their type for the populations of plan B. A grid that gives another type
+# of personality (plan A: "listed") replaces the whole block.
+
+preset: intentions
+seed: 42
+days: 10
+initial_intentions: stationary
+
+rhythm: synchronous
+reading: recent
+perception: individual_memory
+climate_rule: ema
+
+personality:
+  type: big_five
+  traits:
+    extraversion: {type: beta, mean: 0.5, sd: 0.15}
+    agreeableness: {type: beta, mean: 0.5, sd: 0.15}
+    neuroticism: {type: beta, mean: 0.5, sd: 0.15}
+
+proxy:
+  type: gasp
+  trigger: {type: participation, threshold: 0.5, window_hours: 0.5}
+
+reactions:
+  courage: {type: climate, weight: 0.4}   # about 0.2 of climate for an average member
+  reinforcement: climate                  # weight 0: no reinforcement (default)
