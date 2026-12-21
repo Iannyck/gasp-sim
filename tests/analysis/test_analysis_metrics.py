@@ -281,3 +281,16 @@ def test_a_start_period_too_long_for_the_end_period_gives_no_value() -> None:
     # Nine windows at the start leave one for the end, which needs two.
     longer = PeriodChange("d", "D.", column="part", weight="updates", start_ticks=54)
     assert longer.values(run, 0) == {SINGLE: None}
+
+
+def test_a_ratio_with_an_empty_cell_can_have_no_value() -> None:
+    # The alerts of a proxy are empty in a condition without proxy (ADR-0027).
+    run = RunTables({"run": [{"alerts": None, "consultations": 10}]})
+    assert Ratio("x", "", "run", ("alerts",), ("consultations",)).values(run, 0) == {SINGLE: 0.0}
+    metric = Ratio("x", "", "run", ("alerts",), ("consultations",), empty="no_value")
+    assert metric.values(run, 0) == {SINGLE: None}
+    full = RunTables({"run": [{"alerts": 4, "consultations": 10}]})
+    assert metric.values(full, 0) == {SINGLE: 0.4}
+    grouped = Ratio("x", "", "t", ("n",), ("d",), group="g", empty="no_value")
+    rows = [{"g": "a", "n": None, "d": 2}, {"g": "a", "n": 1, "d": 2}, {"g": "b", "n": 1, "d": 4}]
+    assert grouped.values(RunTables({"t": rows}), 0) == {"a": None, "b": 0.25}

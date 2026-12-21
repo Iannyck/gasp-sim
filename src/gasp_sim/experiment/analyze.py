@@ -13,11 +13,14 @@ directory ``analysis-<date>-<time>`` inside it::
     cell_differences.csv     # with a reference cell: every cell against it
     members.csv              # if the model declares members: one row per member and run
     member_differences.csv   # the same members, condition - baseline
+    member_cell_differences.csv    # with groups of members and a reference cell
+    member_group_differences.csv   # with contrasts between groups of members
+    settings.yaml            # copy of the file of settings, if one was given
     figures/                 # curves, distributions, differences, effect per type
 
 The settings come from the section ``analysis:`` of the experiment file, written before
-the runs; arguments given here replace them, and the outputs then say that the settings
-differ from those declared.
+the runs. A file of settings (ADR-0027), then the arguments given here, replace them; the
+outputs then say that the settings differ from those declared.
 """
 
 from __future__ import annotations
@@ -43,7 +46,15 @@ from gasp_sim.analysis.files import (
     write_csv,
     write_tables,
 )
-from gasp_sim.analysis.members import member_differences, member_table
+from gasp_sim.analysis.groups import (
+    GroupCellRow,
+    GroupContrastRow,
+    check_groups,
+    group_cell_differences,
+    group_contrasts,
+    member_data,
+)
+from gasp_sim.analysis.members import MemberSummaries, member_differences, member_table
 from gasp_sim.analysis.metrics import RunTables, Value
 from gasp_sim.analysis.settings import AnalysisSettings
 from gasp_sim.analysis.stats import CONFIDENCE
@@ -72,6 +83,18 @@ _MEMBERS_NOTE = (
     "warm-up. A member is compared between two conditions only when its traits are the "
     "same in both runs."
 )
+
+_GROUPS_NOTE = (
+    "A member of a group is compared only in the repetitions where its traits are the same "
+    "in every run compared (the same person); the mean of the group is taken in every run "
+    "first, then the interval over the repetitions, because the members of a run are not "
+    "independent. On the log-odds scale, every member's value is turned into log-odds "
+    "first; values of 0 or 1 are left out. The summaries of the members cover the whole "
+    "run: they do not exclude the warm-up."
+)
+
+#: Name of the copy of the file of settings in the directory of an analysis.
+SETTINGS_COPY = "settings.yaml"
 
 
 @dataclass(frozen=True)
@@ -107,7 +130,10 @@ class ExperimentAnalysis:
         Files of the figures.
     notes : tuple of str
         What the user should know about the tables: summaries of the members missing,
-        members whose traits differ between conditions (ADR-0026).
+        members whose traits differ between conditions (ADR-0026), members of groups left
+        out, tables of groups not written (ADR-0027).
+    settings_file : Path or None
+        File of settings given after the runs, if any (ADR-0027).
     """
 
     path: Path
@@ -119,6 +145,7 @@ class ExperimentAnalysis:
     tables: dict[str, Path]
     figures: tuple[Path, ...]
     notes: tuple[str, ...] = ()
+    settings_file: Path | None = None
 
 
 def analyze_experiment(
@@ -131,6 +158,7 @@ def analyze_experiment(
     figure_format: str | None = None,
     decline_start_hours: float | None = None,
     reference_cell: Mapping[str, Value] | None = None,
+    settings_file: str | Path | None = None,
     clock: Callable[[], datetime] | None = None,
 ) -> ExperimentAnalysis:
     """Analyse a finished experiment and write the outputs in a new directory inside it.
@@ -143,7 +171,11 @@ def analyze_experiment(
         Directory of the experiment, as written by ``gasp-sim experiment``.
     baseline, warmup_hours, figures, figure_format, decline_start_hours, reference_cell
         Optional; replace the settings of the section ``analysis:`` of the experiment
-        file.
+        file, and those of the file of settings.
+    settings_file : str or Path, optional
+        YAML file of settings with the keys of the section ``analysis:`` (ADR-0027),
+        merged key by key over those of the experiment file; used to give settings after
+        the runs, such as groups of members. A copy is written in the analysis.
     clock : callable, optional
         Returns the current time (timezone-aware); for tests.
 
@@ -152,11 +184,15 @@ def analyze_experiment(
     AnalysisError
         If the directory is not that of a finished experiment, or the experiment cannot
         be analysed with these settings (unknown baseline, warm-up that does not end
-        where a time window starts, reference cell that is not a cell...).
+        where a time window starts, reference cell that is not a cell, invalid file of
+        settings, groups of members without members...).
     """
     folder = Path(directory)
     experiment = _experiment_settings(folder)
     declared = experiment.analysis
+    from_file, settings_text = (
+        ({}, None) if settings_file is None else _settings_file(Path(settings_file))
+    )
     given = {
         "baseline": baseline,
         "warmup_hours": warmup_hours,
@@ -169,12 +205,18 @@ def analyze_experiment(
         settings = AnalysisSettings.model_validate(
             {
                 **declared.model_dump(),
+                **from_file,
                 **{key: value for key, value in given.items() if value is not None},
             }
         )
     except ValidationError as error:
         raise AnalysisError(_messages(error)) from None
-    changed = tuple(name for name in given if getattr(settings, name) != getattr(declared, name))
+    changed = tuple(
+        name
+        for name in AnalysisSettings.model_fields
+        if getattr(settings, name) != getattr(declared, name)
+    )
+    across = _cell_metrics(definition, settings)
     design = _design(folder, experiment)
     reference = (
         None
@@ -184,6 +226,10 @@ def analyze_experiment(
     metrics = definition.analysis_metrics()
     names = {name for metric in metrics for name in metric.summaries}
     members = definition.members
+    if settings.member_groups is not None and members is None:
+        raise AnalysisError(
+            f"member_groups: model {definition.name!r} does not describe its members"
+        )
     missing: tuple[str, ...] = ()
     if members is not None:
         missing = tuple(
@@ -192,6 +238,12 @@ def analyze_experiment(
             if name not in names and not (folder / "summary" / f"{name}.csv").exists()
         )
         names |= set(members.summaries) - set(missing)
+        if settings.member_groups is not None and members.traits in missing:
+            raise AnalysisError(
+                f"member_groups: the experiment has no summary {members.traits!r} of the "
+                "traits of the members (recorded since gasp-sim 0.1); run it again to "
+                "compare groups of members"
+            )
     tables = _tables(folder, design, names)
     result = analyze(
         design,
@@ -199,7 +251,7 @@ def analyze_experiment(
         metrics,
         baseline=settings.baseline,
         warmup_hours=settings.warmup_hours,
-        across_cells=definition.across_cells(),
+        across_cells=across,
         decline_start_hours=settings.decline_start_hours,
         reference_cell=reference,
     )
@@ -207,6 +259,16 @@ def analyze_experiment(
     path = _new_directory(folder, now)
     written = write_tables(result, path, as_declared=not changed)
     extra, notes, report = _member_tables(definition, result, tables, missing, path)
+    if settings.member_groups is not None and members is not None:
+        found, group_notes, group_report = _group_tables(
+            result, tables, members, settings, not changed, path
+        )
+        extra.update(found)
+        notes = (*notes, *group_notes)
+        if report is not None:
+            report["groups"] = group_report
+    if settings_text is not None:
+        (path / SETTINGS_COPY).write_text(settings_text, encoding="utf-8", newline="\n")
     drawn: tuple[Path, ...] = ()
     primary = definition.primary()
     if settings.figures:
@@ -225,6 +287,9 @@ def analyze_experiment(
         }
     if report is not None:
         manifest["members"] = report
+    manifest["settings_file"] = (
+        None if settings_file is None else {"source": str(settings_file), "copy": SETTINGS_COPY}
+    )
     write_json(path / "manifest.json", manifest)
     return ExperimentAnalysis(
         path=path,
@@ -236,7 +301,318 @@ def analyze_experiment(
         tables={**written, **{name: table.path for name, table in extra.items()}},
         figures=drawn,
         notes=notes,
+        settings_file=None if settings_file is None else Path(settings_file),
     )
+
+
+def _settings_file(file: Path) -> tuple[dict[str, Any], str]:
+    """Read a file of settings of the analysis: a mapping of the keys of ``analysis:``."""
+    try:
+        text = file.read_text(encoding="utf-8")
+    except OSError as error:
+        raise AnalysisError(f"cannot read {file} ({error.strerror})") from None
+    try:
+        raw = read_yaml(text, str(file))
+    except ConfigError as error:
+        raise AnalysisError(error.report()) from None
+    if "analysis" in raw:
+        raise AnalysisError(
+            f"{file}: write the keys of the section analysis: at the top of the file "
+            "(member_groups: ..., cell_metrics: ...), without analysis: above them"
+        )
+    try:
+        AnalysisSettings.model_validate(raw)
+    except ValidationError as error:
+        raise AnalysisError(f"{file}: {_messages(error)}") from None
+    return dict(raw), text
+
+
+def _cell_metrics(definition: ModelDefinition[Any], settings: AnalysisSettings) -> tuple[str, ...]:
+    """Return the metrics compared across cells: those of the settings, or the model's."""
+    if settings.cell_metrics is None:
+        return definition.across_cells()
+    allowed = definition.single_value_metrics()
+    unknown = [name for name in settings.cell_metrics if name not in allowed]
+    if unknown:
+        raise AnalysisError(
+            f"cell_metrics: {', '.join(map(repr, unknown))} is not a metric of model "
+            f"{definition.name!r} with one value per run (metrics: {', '.join(allowed)})"
+        )
+    return settings.cell_metrics
+
+
+_GROUP_SCALES = {
+    "absolute": "the scale of the measure",
+    "logodds": "the log-odds of every member, then their mean",
+}
+
+
+def _group_tables(
+    result: AnalysisResult,
+    tables: Mapping[str, RunTables],
+    members: MemberSummaries,
+    settings: AnalysisSettings,
+    as_declared: bool,
+    path: Path,
+) -> tuple[dict[str, ExtraTable], tuple[str, ...], dict[str, Any]]:
+    """Write the comparisons of groups of members (ADR-0027)."""
+    groups = settings.member_groups or {}
+    design = result.design
+    data = member_data(design, tables, members)
+    check_groups(data, groups)
+    notes: list[str] = []
+    extra: dict[str, ExtraTable] = {}
+    report: dict[str, Any] = {
+        "member_groups": {name: list(group) for name, group in groups.items()},
+        "member_contrasts": [list(pair) for pair in settings.member_contrasts],
+        "measures": list(members.compared),
+        "logodds": list(members.proportions),
+        "note": _GROUPS_NOTE,
+    }
+    grid_columns = {axis: f"Value of {axis} in the cell (grid)." for axis in design.grid}
+    statistics = _difference_columns()
+    if result.reference_cell is None:
+        notes.append(
+            "member_cell_differences.csv not written: comparing groups of members between "
+            "cells needs a grid and a reference cell (reference_cell)"
+        )
+    else:
+        rows = group_cell_differences(
+            design, data, members, groups, result.baseline, result.reference_cell
+        )
+        header = (
+            "group",
+            "cell",
+            *design.grid,
+            "reference_cell",
+            "condition",
+            "measure",
+            "scale",
+            "comparison",
+            "baseline",
+            "pairs",
+            "excluded_pairs",
+            "members",
+            "excluded_members",
+            "reference_mean",
+            "cell_mean",
+            *statistics,
+            "as_declared",
+        )
+        columns = {
+            "group": "Group of members (member_groups).",
+            "cell": "Cell of the grid compared with the reference cell, from 0.",
+            **grid_columns,
+            "reference_cell": "The reference cell, from 0.",
+            "condition": "Condition.",
+            "measure": "Result of the members compared, over the whole run.",
+            "scale": (
+                "absolute: the scale of the measure. logodds: every member's value in "
+                "log-odds, then the mean of the group."
+            ),
+            "comparison": (
+                "level: the mean of the group in the cell minus its mean in the reference "
+                "cell, in this condition. gain: the gain of the group (this condition minus "
+                "the baseline) in the cell minus its gain in the reference cell (an "
+                "interaction)."
+            ),
+            "baseline": "For gain, the condition the gains are measured from; empty for level.",
+            "pairs": "Repetitions compared.",
+            "excluded_pairs": (
+                "Repetitions left out: a run failed, or no member of the group could be compared."
+            ),
+            "members": "Mean number of members of the group compared per repetition.",
+            "excluded_members": (
+                "Members of the group left out, added up over the repetitions: traits that "
+                "differ between the runs compared (not the same person), absent, or without "
+                "value (in log-odds, also at 0 or 1)."
+            ),
+            "reference_mean": (
+                "Mean in the reference cell over the repetitions kept: of the mean of the "
+                "group (level) or of its gain (gain)."
+            ),
+            "cell_mean": (
+                "Mean in the cell over the repetitions kept: of the mean of the group "
+                "(level) or of its gain (gain)."
+            ),
+            **{
+                name: text.format(what="cell - reference cell") for name, text in statistics.items()
+            },
+            "as_declared": "Whether the settings of the analysis are those of the experiment file.",
+        }
+        extra["member_cell_differences"] = ExtraTable(
+            write_csv(
+                path,
+                "member_cell_differences",
+                header,
+                [_group_cell_values(row, design, as_declared) for row in rows],
+            ),
+            "Every group of members compared between every cell and the reference cell, "
+            "repetition by repetition, with only the members whose traits are the same in "
+            "the runs compared: the difference of level in every condition and the "
+            "difference of the gains over the baseline (ADR-0027).",
+            columns,
+        )
+        left = sum(row.excluded_members for row in rows if row.scale == "absolute")
+        report["cell_differences"] = {
+            "rows": len(rows),
+            "excluded_members": left,
+        }
+        empty = sorted({row.group for row in rows if row.difference.count == 0})
+        if empty:
+            notes.append(
+                "member_cell_differences.csv: no member of "
+                + ", ".join(map(repr, empty))
+                + " is the same person in a cell and in the reference cell (its traits "
+                "differ): those rows are empty"
+            )
+    if settings.member_contrasts:
+        contrasts = group_contrasts(
+            design, data, members, groups, settings.member_contrasts, result.baseline
+        )
+        header = (
+            "first_group",
+            "second_group",
+            "cell",
+            *design.grid,
+            "condition",
+            "measure",
+            "scale",
+            "comparison",
+            "baseline",
+            "pairs",
+            "excluded_pairs",
+            "first_members",
+            "second_members",
+            "excluded_members",
+            "first_mean",
+            "second_mean",
+            *statistics,
+            "as_declared",
+        )
+        columns = {
+            "first_group": "First group of members; differences are first - second.",
+            "second_group": "Second group of members.",
+            "cell": "Cell of the grid, from 0.",
+            **grid_columns,
+            "condition": "Condition.",
+            "measure": "Result of the members compared, over the whole run.",
+            "scale": (
+                "absolute: the scale of the measure. logodds: every member's value in "
+                "log-odds, then the mean of the group."
+            ),
+            "comparison": (
+                "level: the mean of the first group minus the mean of the second, in the "
+                "runs of this condition. gain: the gain of the first group (this condition "
+                "minus the baseline) minus the gain of the second."
+            ),
+            "baseline": "For gain, the condition the gains are measured from; empty for level.",
+            "pairs": "Repetitions compared.",
+            "excluded_pairs": (
+                "Repetitions left out: a run failed, or a group has no member that could be "
+                "compared."
+            ),
+            "first_members": "Mean number of members of the first group compared per repetition.",
+            "second_members": (
+                "Mean number of members of the second group compared per repetition."
+            ),
+            "excluded_members": (
+                "Members of either group left out, added up over the repetitions: for gain, "
+                "traits that differ between the baseline and the condition; absent, or "
+                "without value (in log-odds, also at 0 or 1)."
+            ),
+            "first_mean": (
+                "Mean over the repetitions kept of the mean (level) or of the gain (gain) of "
+                "the first group."
+            ),
+            "second_mean": (
+                "Mean over the repetitions kept of the mean (level) or of the gain (gain) of "
+                "the second group."
+            ),
+            **{name: text.format(what="first - second") for name, text in statistics.items()},
+            "as_declared": "Whether the settings of the analysis are those of the experiment file.",
+        }
+        extra["member_group_differences"] = ExtraTable(
+            write_csv(
+                path,
+                "member_group_differences",
+                header,
+                [_group_contrast_values(row, design, as_declared) for row in contrasts],
+            ),
+            "Pairs of groups of members compared in every cell, in the same runs, repetition "
+            "by repetition: the difference of their levels in every condition and of their "
+            "gains over the baseline (ADR-0027).",
+            columns,
+        )
+        report["contrasts"] = {"rows": len(contrasts)}
+    return extra, tuple(notes), report
+
+
+def _difference_columns() -> dict[str, str]:
+    return {
+        "difference": "Mean of the differences ({what}), repetition by repetition.",
+        "difference_sd": "Standard deviation of the differences.",
+        "ci_low": "Lower bound of the 95 % Student interval of the mean difference.",
+        "ci_high": "Upper bound of the 95 % Student interval of the mean difference.",
+        "positive_share": "Share of the repetitions where the difference ({what}) is above 0.",
+    }
+
+
+def _group_cell_values(row: GroupCellRow, design: Design, as_declared: bool) -> list[object]:
+    summary = row.difference
+    return [
+        row.group,
+        row.cell,
+        *design.cells[row.cell],
+        row.reference_cell,
+        row.condition,
+        row.measure,
+        row.scale,
+        row.comparison,
+        row.baseline,
+        summary.count,
+        row.excluded,
+        row.members,
+        row.excluded_members,
+        row.reference_mean,
+        row.cell_mean,
+        summary.mean,
+        summary.sd,
+        summary.low,
+        summary.high,
+        summary.positive_share,
+        as_declared,
+    ]
+
+
+def _group_contrast_values(
+    row: GroupContrastRow, design: Design, as_declared: bool
+) -> list[object]:
+    summary = row.difference
+    return [
+        row.first,
+        row.second,
+        row.cell,
+        *design.cells[row.cell],
+        row.condition,
+        row.measure,
+        row.scale,
+        row.comparison,
+        row.baseline,
+        summary.count,
+        row.excluded,
+        row.first_members,
+        row.second_members,
+        row.excluded_members,
+        row.first_mean,
+        row.second_mean,
+        summary.mean,
+        summary.sd,
+        summary.low,
+        summary.high,
+        summary.positive_share,
+        as_declared,
+    ]
 
 
 def _member_tables(

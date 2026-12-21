@@ -245,7 +245,11 @@ inside the experiment:
   baseline in the runs of the same repetition: speech per consultation and messages, in
   both conditions, and their difference. A member is compared only when its traits are
   the same in both runs; if a condition changes how members are drawn, the difference is
-  left empty and the command says so.
+  left empty and the command says so;
+- with groups of members (see below) and a reference cell, `member_cell_differences.csv`:
+  every group in every cell against the same members in the reference cell, and with
+  contrasts, `member_group_differences.csv`: two groups of the same cell, one against the
+  other.
 
 The settings are written in the experiment file, before the runs, so that they are not
 chosen after seeing the results:
@@ -262,7 +266,11 @@ analysis:
 Options of the command (`--baseline`, `--warmup-hours`, `--format`, `--no-figures`,
 `--reference-cell AXIS=VALUE`, repeated for every axis that varies, and
 `--decline-start-hours H`) change them; the outputs then say that the settings differ from
-those declared. The reference cell names the value, or the label, of every axis of the
+those declared. Settings can also be given after the runs in a file, with
+`--settings FILE`: a YAML file with keys of the section `analysis:` written at the top of
+the file. They replace those of the experiment file, the options replace them, the outputs
+say which settings changed, and a copy of the file is kept in the analysis
+(`settings.yaml`). Keep the file beside the experiment file to run the analysis again. The reference cell names the value, or the label, of every axis of the
 grid that varies; there is none by default. A warm-up must end
 where a time window starts (`recording: {window_hours: 0.5}` gives one window per cycle of
 consultations). The intervals measure the uncertainty due to the random draws of the
@@ -278,6 +286,39 @@ example 2 hours, four cycles of 30 minutes); it must end where a time window sta
 longer start helps when the climate changes slowly (the defaults of the simulator), but
 in the setting of the article the climate changes within a few cycles and a longer start
 hides part of the decline.
+
+The measures compared across cells are, for GASP, the participation and its decline.
+`cell_metrics` chooses others among the measures with one value per run, for example the
+inequality of speech or the exposure to the proxy:
+
+```yaml
+cell_metrics: [participation, speech_gini_per_consultation, alert_exposure, waiting_share]
+```
+
+`alert_exposure` (share of the consultations at which the proxy gave its alert) and
+`waiting_share` (share of the evaluations of the proxy after which the dog was sad) have no value without the proxy: read
+them between cells in the same condition, not against the control condition.
+
+**Groups of members.** When a grid changes some members only, the others are the same
+people in every cell (same profile, same seed), and a difference of their speech comes from
+the team around them. `member_groups` names groups of members by number (from 0), and
+`member_contrasts` pairs of groups to compare in every cell:
+
+```yaml
+member_groups:
+  introverts: [0, 1, 2, 3]
+  colleagues: [4, 5, 6, 7]
+member_contrasts: [[introverts, colleagues]]
+```
+
+With a reference cell, `member_cell_differences.csv` compares every group between each
+cell and the reference cell: the difference of level in every condition, and the
+difference of the gain of each condition over the baseline. `member_group_differences.csv`
+compares the two groups of each contrast in the same runs (first minus second). Only the
+members whose traits are the same in the runs compared are kept (the same person); the
+others are counted in `excluded_members`. The mean of a group is taken in every run first,
+then the interval over the repetitions. Speech per consultation is also given in
+log-odds (`scale: logodds`).
 
 The measures of the members (`members.csv`, `member_differences.csv`) cover the whole run:
 they cannot exclude a warm-up. Experiments recorded before version 0.1 have no summary of

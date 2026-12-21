@@ -268,6 +268,16 @@ def make_app(model: Callable[[], ModelDefinition[Any]] = default_model) -> typer
                 "with; repeat for every axis that varies (default: as declared, or none).",
             ),
         ] = None,
+        settings_file: Annotated[
+            Path | None,
+            typer.Option(
+                "--settings",
+                metavar="FILE",
+                help="YAML file with settings of the section analysis: (groups of members, "
+                "metrics across cells...), given after the runs; they replace those "
+                "declared, and the options replace them.",
+            ),
+        ] = None,
     ) -> None:
         """Compare the conditions of a finished experiment: tables, figures, manifest."""
         definition = model()
@@ -281,6 +291,7 @@ def make_app(model: Callable[[], ModelDefinition[Any]] = default_model) -> typer
                 figure_format=figure_format,
                 decline_start_hours=decline_start_hours,
                 reference_cell=_axis_values(reference_cell),
+                settings_file=settings_file,
             )
         except AnalysisError as error:
             _fail(f"error: {error}")
@@ -311,6 +322,8 @@ def _report(analysis: ExperimentAnalysis) -> None:
     """Print where the analysis is and the paired differences of the primary metric."""
     result = analysis.result
     typer.echo(f"analysis: {analysis.path}")
+    if analysis.settings_file is not None:
+        typer.echo(f"settings from {analysis.settings_file} (a copy is in the analysis)")
     if analysis.changed:
         typer.echo(
             "note: settings changed after the runs (not as declared in the experiment file): "
@@ -330,6 +343,17 @@ def _report(analysis: ExperimentAnalysis) -> None:
         typer.echo(
             f"  reference cell: {_cell(analysis, result.reference_cell).strip('[] ')}; "
             "every cell compared with it in cell_differences.csv"
+        )
+    groups = analysis.settings.member_groups
+    if groups:
+        written = [
+            name
+            for name in ("member_cell_differences", "member_group_differences")
+            if name in analysis.tables
+        ]
+        typer.echo(
+            f"  groups of members: {', '.join(groups)}"
+            + (f"; compared in {', '.join(f'{name}.csv' for name in written)}" if written else "")
         )
     for note in analysis.notes:
         typer.echo(f"note: {note}")

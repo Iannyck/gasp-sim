@@ -37,7 +37,15 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from gasp_sim.analysis.members import MemberSummaries
-from gasp_sim.analysis.metrics import Gini, Metric, PeriodChange, PeriodMean, Ratio, WeightedMean
+from gasp_sim.analysis.metrics import (
+    Gini,
+    Metric,
+    PeriodChange,
+    PeriodMean,
+    Ratio,
+    RunValue,
+    WeightedMean,
+)
 from gasp_sim.config.base import RESERVED_COMPONENT_KEY
 from gasp_sim.config.loader import ConfigError, ConfigIssue, LoadedConfig
 from gasp_sim.core.clock import DurationRoundingWarning
@@ -927,11 +935,13 @@ SUMMARIES = (
 
 #: Summaries of the members of a GASP run, joined by the analysis (ADR-0026): their traits
 #: (summary ``agents``), then their speech (summary ``agent_run``); speech per consultation
-#: and messages are compared member by member between conditions.
+#: and messages are compared member by member between conditions, and between groups of
+#: members (ADR-0027), speech per consultation also in log-odds.
 MEMBERS = MemberSummaries(
     traits="agents",
     results=("agent_run",),
     compared=("speech_per_consultation", "messages"),
+    proportions=("speech_per_consultation",),
 )
 
 
@@ -941,7 +951,8 @@ def _build(loaded: LoadedConfig[Any]) -> Simulation:
 
 #: Metrics of the GASP model compared between the conditions of an experiment (ADR-0024).
 #: The four first are computed per time window and can exclude a warm-up; the others are
-#: computed over the whole run.
+#: computed over the whole run. The exposure to the proxy (the last two) has no value
+#: without proxy (ADR-0027).
 METRICS: tuple[Metric, ...] = (
     PeriodMean(
         "participation",
@@ -1021,6 +1032,26 @@ METRICS: tuple[Metric, ...] = (
         "speech per opportunity, which does not depend on how often members consult).",
         summary="agent_run",
         column="speech_per_consultation",
+    ),
+    Ratio(
+        "alert_exposure",
+        "Consultations at which the proxy gave its alert, divided by the consultations "
+        "(exposure of the team to the alert, over the whole run); no value without proxy. "
+        "Descriptive: compare it between cells in the same condition, not with the "
+        "control condition (ADR-0027).",
+        summary="run",
+        numerator=("consultations_with_alert",),
+        denominator=("consultations",),
+        empty="no_value",
+    ),
+    RunValue(
+        "waiting_share",
+        "Share of the evaluations of the proxy after which it was waiting (sad), over the "
+        "whole run; no value without proxy. Descriptive: compare it between cells in the "
+        "same condition, not with the control condition (ADR-0027).",
+        summary="run",
+        column="waiting_share",
+        proportion=True,
     ),
 )
 

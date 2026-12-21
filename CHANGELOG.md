@@ -15,6 +15,38 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `examples/experiments/compositions/` (76 000 runs, to be run with version 0.1.0), with
   two base files of frames, a README and a test of the files. No setting of the simulator
   is changed.
+- Settings of an analysis given after the runs: `gasp-sim analyze DIR --settings FILE`
+  (`analyze_experiment(..., settings_file=...)`), a YAML file with keys of the section
+  `analysis:`, merged over the settings declared in the experiment file; the options
+  replace it. The outputs list the settings changed after the runs, the manifest gives the
+  file (`settings_file`) and a copy is written in the analysis (`settings.yaml`)
+  (ADR-0027).
+- Groups of members (`member_groups`, by number) and contrasts between groups
+  (`member_contrasts`). With a reference cell, `member_cell_differences.csv` compares every
+  group between every cell and the reference cell (level in every condition, gain over the
+  baseline); `member_group_differences.csv` compares two groups in the same runs. Only
+  members whose traits are the same in the runs compared are kept; the mean of a group is
+  taken in every run first, then the Student interval over the repetitions; shares are
+  also compared in log-odds. They apply to experiments recorded with version 0.1.0
+  (ADR-0027).
+- Setting `cell_metrics`: the metrics compared across the cells of a grid (`cells.csv`,
+  `cell_differences.csv` and the figures across cells), among those with one value per run;
+  by default those of the model, unchanged (ADR-0027).
+- Metrics of GASP `alert_exposure` (consultations with the alert of the proxy, divided by
+  the consultations) and `waiting_share` (share of the evaluations of the proxy after which
+  it was waiting), over the whole run, without value when there is no proxy (ADR-0027).
+- `MemberSummaries.proportions` (columns compared that are shares), `Ratio(...,
+  empty="no_value")` (an empty cell gives no value rather than 0),
+  `ModelDefinition.single_value_metrics()` and `ExperimentAnalysis.settings_file`
+  (ADR-0027).
+
+### Changed
+
+- Analyses of GASP have rows for the two metrics of the exposure to the proxy in
+  `condition_means.csv`, `paired_differences.csv` and `run_values.csv`; the other rows are
+  unchanged. A metric without any pair in a cell (no value in the baseline) is left out of
+  the figure `differences`; in the figures across cells, a panel without difference says
+  why, and a map shows the condition itself (ADR-0027).
 
 ## [0.1.0] - 2026-12-13
 

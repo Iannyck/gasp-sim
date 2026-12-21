@@ -51,15 +51,34 @@ class MemberSummaries:
         Summaries of the whole run that give the results of every member.
     compared : tuple of str
         Numeric columns of ``results`` compared member by member between every condition
-        and the baseline (``member_differences.csv``).
+        and the baseline (``member_differences.csv``), and between groups of members
+        (ADR-0027).
     column : str
         Column that names the member in every one of these summaries.
+    proportions : tuple of str
+        Columns of ``compared`` that are shares between 0 and 1: the comparisons of groups
+        of members also give them on the log-odds scale (ADR-0027).
+
+    Raises
+    ------
+    ValueError
+        If a column of ``proportions`` is not one of ``compared``.
     """
 
     traits: str
     results: tuple[str, ...] = ()
     compared: tuple[str, ...] = ()
     column: str = "agent"
+    proportions: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        """Check that the proportions are columns compared."""
+        unknown = [name for name in self.proportions if name not in self.compared]
+        if unknown:
+            raise ValueError(
+                f"Proportions {', '.join(map(repr, unknown))} of the members are not "
+                "columns compared."
+            )
 
     @property
     def summaries(self) -> tuple[str, ...]:
