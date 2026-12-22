@@ -165,3 +165,28 @@ def test_analyze_prints_the_notes_on_the_members(gasp_experiment: Path, tmp_path
     assert result.exit_code == 0, result.output
     assert "note: summaries of the members missing" in result.output
     assert "note: member_differences.csv not written" in result.output
+
+
+def test_analyze_with_a_file_of_settings(gasp_experiment: Path, tmp_path: Path) -> None:
+    file = tmp_path / "settings.yaml"
+    file.write_text(
+        "member_groups: {first: [0], others: [1, 2]}\nmember_contrasts: [[first, others]]\n",
+        encoding="utf-8",
+    )
+    result = CliRunner().invoke(
+        app, ["analyze", str(gasp_experiment), "--no-figures", "--settings", str(file)]
+    )
+    assert result.exit_code == 0, result.output
+    lines = result.output.splitlines()
+    assert lines[1] == f"settings from {file} (a copy is in the analysis)"
+    assert "figures, member_groups, member_contrasts" in lines[2]
+    assert "  groups of members: first, others; compared in member_group_differences.csv" in lines
+    # Without grid, groups cannot be compared between cells.
+    assert any("member_cell_differences.csv not written" in line for line in lines)
+    wrong = tmp_path / "wrong.yaml"
+    wrong.write_text("member_groups: {first: [7]}\n", encoding="utf-8")
+    refused = CliRunner().invoke(app, ["analyze", str(gasp_experiment), "--settings", str(wrong)])
+    assert refused.exit_code == 1
+    assert "error: member_groups: group 'first' names members that are in no run: 7" in (
+        refused.output
+    )

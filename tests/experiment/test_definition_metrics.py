@@ -45,6 +45,8 @@ def test_the_metrics_of_gasp() -> None:
         "silence_share",
         "speech_gini",
         "speech_gini_per_consultation",
+        "alert_exposure",
+        "waiting_share",
     ]
     assert [metric.name for metric in METRICS if metric.per_window] == names[:5]
     assert [metric.name for metric in METRICS if metric.proportion] == [
@@ -52,7 +54,13 @@ def test_the_metrics_of_gasp() -> None:
         "speech_per_consultation",
         "expression_rate",
         "silence_share",
+        "alert_exposure",
+        "waiting_share",
     ]
+    # Every metric but those per message type can be compared across cells (ADR-0027).
+    assert GASP.single_value_metrics() == tuple(
+        name for name in names if name not in ("expression_rate", "silence_share")
+    )
 
 
 def test_without_metrics_the_headline_values_are_compared() -> None:

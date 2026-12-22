@@ -7,8 +7,8 @@ For every cell of the grid (one set of files per cell when there is a grid):
 - ``distribution.<format>``: the primary metric per run, one histogram per condition
   (comparable to the distributions shown in the article);
 - ``differences.<format>``: the paired difference between every condition and the
-  baseline, for every metric with a single value, on the scale of the metric and, for
-  proportions, in log-odds;
+  baseline, for every metric with a single value and at least one pair, on the scale of
+  the metric and, for proportions, in log-odds;
 - ``<metric>_by_group.<format>``: for metrics per group placed on an axis (the expression
   rate per message type, placed by social risk), the paired difference per group, on both
   scales.
@@ -266,12 +266,14 @@ def _along(
     where = {cell[axis]: index for index, cell in enumerate(design.cells)}
     figure = Figure(figsize=(_WIDTH, 5.2), layout="constrained")
     top, bottom = figure.subplots(2, 1, sharex=True, height_ratios=(3, 2))
+    compared = False
     for condition in conditions:
         found = [means.get((where[value], condition, metric)) for value in values]
         _points(top, positions, found, colors[condition], condition)
         if condition == result.baseline:
             continue
         differences = [paired.get((where[value], condition, metric)) for value in values]
+        compared |= any(row is not None and row.difference.mean is not None for row in differences)
         _points(
             bottom,
             positions,
@@ -279,6 +281,10 @@ def _along(
             colors[condition],
             condition,
         )
+    if not compared:
+        # A metric without value in the baseline, such as the exposure to the proxy
+        # against a condition without proxy (ADR-0027): say so rather than draw nothing.
+        _no_value(bottom, metric, result.baseline)
     name = design.grid[axis]
     top.set_title(f"{metric} across the values of {name}, by condition")
     top.set_ylabel(f"Mean {metric}")
@@ -344,6 +350,18 @@ def _map(
         pair = paired.get((number, condition, metric))
         if pair is not None and pair.difference.mean is not None:
             difference[row, column] = pair.difference.mean
+    shown = result.baseline
+    if not np.isfinite(level).any():
+        # No value in the baseline (ADR-0027): the left map shows the condition itself.
+        shown = condition
+        for cell, number in index.items():
+            if any(cell[axis] != value for axis, value in fixed.items()):
+                continue
+            summary = means.get((number, condition, metric))
+            if summary is not None and summary.mean is not None:
+                level[levels[rows].index(cell[rows]), levels[columns].index(cell[columns])] = (
+                    summary.mean
+                )
     height = min(9.0, 2.4 + 0.42 * len(levels[rows]))
     figure = Figure(figsize=(_WIDTH, height), layout="constrained")
     left, right = figure.subplots(1, 2)
@@ -354,7 +372,7 @@ def _map(
         level,
         _SEQUENTIAL,
         (float(finite.min()), float(finite.max())) if finite.size else (0.0, 1.0),
-        f"Mean of {result.baseline}",
+        f"Mean of {shown}",
         "{:.3f}",
     )
     spread = float(np.nanmax(np.abs(difference))) if np.isfinite(difference).any() else 0.0
@@ -369,6 +387,8 @@ def _map(
         f"{condition} - {result.baseline} (paired)",
         "{:+.3f}",
     )
+    if shown != result.baseline:
+        _no_value(right, metric, result.baseline)
     for axes in (left, right):
         axes.set_xticks(range(len(levels[columns])), list(levels[columns]))
         axes.set_yticks(range(len(levels[rows])), list(levels[rows]))
@@ -376,12 +396,30 @@ def _map(
         axes.grid(False)
     left.set_ylabel(design.grid[rows])
     right.tick_params(labelleft=False)
-    title = f"{metric}: {result.baseline}, and {condition} against {result.baseline}"
+    title = (
+        f"{metric}: {result.baseline}, and {condition} against {result.baseline}"
+        if shown == result.baseline
+        else f"{metric}: {condition} (no value in {result.baseline})"
+    )
     if fixed:
         title += "\n" + ", ".join(f"{design.grid[axis]} = {value}" for axis, value in fixed.items())
     figure.suptitle(title, color=_TEXT)
     _caveat(figure, _MAP_CAVEAT)
     return figure
+
+
+def _no_value(axes: Axes, metric: str, baseline: str) -> None:
+    """Write in a panel that a metric has no value in the baseline, hence no difference."""
+    axes.text(
+        0.5,
+        0.5,
+        f"No difference:\n{metric} has no value\nin {baseline}",
+        transform=axes.transAxes,
+        ha="center",
+        va="center",
+        color=_TEXT,
+        bbox={"facecolor": "white", "edgecolor": "none"},
+    )
 
 
 def _heatmap(
@@ -647,8 +685,13 @@ def _differences(
 
 
 def _single(result: AnalysisResult, cell: int, metric: str) -> bool:
-    groups = {row.group for row in result.paired if row.cell == cell and row.metric == metric}
-    return groups == {""}
+    """Whether a metric has one value per run and at least one pair in this cell.
+
+    A metric without pair (no value in the baseline, such as the exposure to the proxy
+    against a condition without proxy, ADR-0027) is not drawn.
+    """
+    rows = [row for row in result.paired if row.cell == cell and row.metric == metric]
+    return {row.group for row in rows} == {""} and any(row.difference.count for row in rows)
 
 
 def _intervals(

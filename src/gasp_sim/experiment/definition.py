@@ -223,6 +223,15 @@ class ModelDefinition[S: RunSettings]:
             for table, column in self.headline
         )
 
+    def single_value_metrics(self) -> tuple[str, ...]:
+        """Return the metrics of the analysis with one value per run (not per group).
+
+        They can be compared across the cells of a grid (``cell_metrics``).
+        """
+        return tuple(
+            metric.name for metric in self.analysis_metrics() if not getattr(metric, "group", None)
+        )
+
     def primary(self) -> str | None:
         """Return the name of the primary metric, or ``None`` without metric."""
         if self.primary_metric is not None:

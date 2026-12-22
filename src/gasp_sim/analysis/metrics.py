@@ -31,7 +31,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 
 from gasp_sim.analysis.stats import gini
 
@@ -426,7 +426,10 @@ class Ratio:
     """Sum of columns divided by a sum of columns, over the rows of a summary.
 
     With ``group``, one value per group (a column such as ``message_type``); without, one
-    value for the run. A group whose denominator is 0 has no value.
+    value for the run. A group whose denominator is 0 has no value. An empty cell counts as
+    0, unless ``empty`` is ``"no_value"``: the group then has no value (for columns that are
+    empty when what they count does not exist, such as the alerts of a proxy in a
+    condition without proxy).
 
     Parameters
     ----------
@@ -443,6 +446,8 @@ class Ratio:
     position : str or None
         Column giving the position of each group on an axis in figures (for example
         ``social_risk``).
+    empty : {"zero", "no_value"}
+        How an empty cell counts: as 0 (by default), or the group has no value.
     """
 
     name: str
@@ -453,6 +458,7 @@ class Ratio:
     group: str | None = None
     proportion: bool = True
     position: str | None = None
+    empty: Literal["zero", "no_value"] = "zero"
     per_window: bool = field(default=False, init=False)
 
     @property
@@ -464,12 +470,20 @@ class Ratio:
         """Return the ratio of the run, per group (the warm-up cannot be excluded)."""
         where = f"summary {self.summary!r}"
         sums: dict[str, list[float]] = {}
+        undefined: set[str] = set()
         for row in run.table(self.summary):
             key = SINGLE if self.group is None else _label(row, self.group, where)
             pair = sums.setdefault(key, [0.0, 0.0])
-            pair[0] += sum(_number(row, column, where) or 0.0 for column in self.numerator)
-            pair[1] += sum(_number(row, column, where) or 0.0 for column in self.denominator)
-        return {key: (above / below if below else None) for key, (above, below) in sums.items()}
+            above = [_number(row, column, where) for column in self.numerator]
+            below = [_number(row, column, where) for column in self.denominator]
+            if self.empty == "no_value" and None in (*above, *below):
+                undefined.add(key)
+            pair[0] += sum(value or 0.0 for value in above)
+            pair[1] += sum(value or 0.0 for value in below)
+        return {
+            key: (above / below if below and key not in undefined else None)
+            for key, (above, below) in sums.items()
+        }
 
     def positions(self, run: RunTables) -> dict[str, float]:
         """Return the position of each group seen in the run (none without ``position``)."""
