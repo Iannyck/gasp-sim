@@ -1,0 +1,19 @@
+# Settings of the analysis of plan A3, given after the runs (ADR-0027).
+#
+# The runs of a3_spread_hand_made.yaml were made with version 0.1.0, before these settings
+# existed. They add the measures of the plan (docs/explorations/composition-study-plan.md)
+# that version 0.1.0 did not compare across cells; the outputs list them as changed after
+# the runs. No groups of members: every member changes with the cell.
+#
+#   uv run gasp-sim analyze results/compositions_a3_spread_hand_made-YYYYMMDD-HHMMSS \
+#       --settings examples/experiments/compositions/analysis/a3_spread_hand_made.yaml
+
+# Participation and its decline as declared (contrast P5), the inequality of speech per
+# consultation (contrast P6), and the exposure to the proxy (need N5, descriptive: no value
+# without proxy, read between cells in the same condition).
+cell_metrics:
+  - participation
+  - participation_decline
+  - speech_gini_per_consultation
+  - alert_exposure
+  - waiting_share

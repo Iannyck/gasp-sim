@@ -1,0 +1,30 @@
+# Settings of the analysis of plan A1, given after the runs (ADR-0027).
+#
+# The runs of a1_anxious_member.yaml were made with version 0.1.0, before these settings
+# existed. They read the contrasts of the plan (docs/explorations/composition-study-plan.md)
+# that version 0.1.0 could not compute; the outputs list them as changed after the runs.
+#
+#   uv run gasp-sim analyze results/compositions_a1_anxious_member-YYYYMMDD-HHMMSS \
+#       --settings examples/experiments/compositions/analysis/a1_anxious_member.yaml
+
+# Members 2 to 7 are the same people in every cell (contrast P1, main): any difference of
+# their speech between cells goes through the team. Member 0 is the anxious member of the
+# cells "one anxious" and "two anxious" (also member 1 in the latter); in a cell where a
+# member's traits differ from the reference cell, it is left out of that comparison.
+member_groups:
+  anxious: [0]
+  unchanged: [2, 3, 4, 5, 6, 7]
+
+# Exploratory (option O2 of the plan): who gains most, the anxious member or the others,
+# with each form of courage. In the neutral cell the two groups have the same profile.
+member_contrasts: [[anxious, unchanged]]
+
+# Participation and its decline as declared (contrast P2), the inequality of speech per
+# consultation (contrast P6), and the exposure to the proxy (need N5, descriptive: no value
+# without proxy, read between cells in the same condition).
+cell_metrics:
+  - participation
+  - participation_decline
+  - speech_gini_per_consultation
+  - alert_exposure
+  - waiting_share

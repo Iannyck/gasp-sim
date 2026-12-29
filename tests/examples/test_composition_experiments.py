@@ -1,9 +1,11 @@
 """The experiment files of the study of compositions are valid and keep their plan.
 
-They are checked, not run: the runs wait for version 0.1.0. The checks cover what the plan
-of the study relies on: the frames are the configurations they claim to be, the teams
-written by hand change only the members the plan names, the populations change one trait
-at a time, and the files of option O1 differ from plans A1 and A2 by their frame only.
+They are checked, not run (the runs were made with version 0.1.0). The checks cover what
+the plan of the study relies on: the frames are the configurations they claim to be, the
+teams written by hand change only the members the plan names, the populations change one
+trait at a time, the files of option O1 differ from plans A1 and A2 by their frame only,
+and the settings of the analysis given after the runs (ADR-0027) are valid and name groups
+of members that are unchanged where the plan says so.
 """
 
 from __future__ import annotations
@@ -13,11 +15,14 @@ from typing import Any
 
 import pytest
 
+from gasp_sim.analysis.settings import AnalysisSettings
+from gasp_sim.config.loader import read_yaml
 from gasp_sim.experiment.batch import Experiment, check_experiment, load_experiment
 from gasp_sim.experiment.gasp import GASP
 
 FOLDER = Path("examples/experiments/compositions")
 FILES = sorted(FOLDER.glob("*.yaml"))
+SETTINGS = sorted((FOLDER / "analysis").glob("*.yaml"))
 TRAITS = ("extraversion", "agreeableness", "neuroticism")
 
 
@@ -199,3 +204,61 @@ def test_option_o1_differs_from_plan_a_by_its_frame_only(stem: str) -> None:
     assert option.cells == plan_a.cells
     assert option.settings.analysis.reference_cell == plan_a.settings.analysis.reference_cell
     assert option.base_path.name == "frame_ai.yaml"
+
+
+def settings_of(stem: str) -> AnalysisSettings:
+    """Settings of the analysis given after the runs for an experiment of the study."""
+    path = FOLDER / "analysis" / f"{stem}.yaml"
+    return AnalysisSettings.model_validate(read_yaml(path.read_text(encoding="utf-8"), str(path)))
+
+
+def test_the_settings_after_the_runs_cover_the_experiments_of_the_plan() -> None:
+    assert [path.stem for path in SETTINGS] == [
+        "a1_anxious_member",
+        "a2_introverts_colleagues",
+        "a3_spread_hand_made",
+        "b1_spread",
+        "o1_a1_anxious_member_ai",
+        "o1_a2_introverts_colleagues_ai",
+    ]
+
+
+@pytest.mark.parametrize("path", SETTINGS, ids=lambda path: path.stem)
+def test_each_file_of_settings_is_valid_for_its_experiment(path: Path) -> None:
+    assert (FOLDER / path.name).is_file()
+    settings = settings_of(path.stem)
+    assert settings.cell_metrics is not None
+    assert settings.cell_metrics[:2] == ("participation", "participation_decline")
+    assert set(settings.cell_metrics) <= set(GASP.single_value_metrics())
+    assert "speech_gini_per_consultation" in settings.cell_metrics
+    assert {"alert_exposure", "waiting_share"} <= set(settings.cell_metrics)
+    # Every team of the study has eight members (checked for plan A above).
+    for members in (settings.member_groups or {}).values():
+        assert all(0 <= member < 8 for member in members)
+    # The settings of the analysis declared before the runs are not changed by the file.
+    assert settings.reference_cell is None
+    assert settings.baseline is None
+
+
+@pytest.mark.parametrize(
+    ("stem", "group", "members"),
+    [
+        ("a1_anxious_member", "unchanged", (2, 3, 4, 5, 6, 7)),
+        ("a2_introverts_colleagues", "introverts", (0, 1, 2, 3)),
+    ],
+)
+def test_the_unchanged_groups_are_the_same_people_in_every_cell(
+    stem: str, group: str, members: tuple[int, ...]
+) -> None:
+    groups = settings_of(stem).member_groups
+    assert groups is not None
+    assert groups[group] == members
+    experiment = load_experiment(FOLDER / f"{stem}.yaml")
+    teams = [profiles(experiment, cell) for cell in range(len(experiment.cells))]
+    for member in members:
+        assert all(team[member] == teams[0][member] for team in teams)
+
+
+@pytest.mark.parametrize("stem", ["a1_anxious_member", "a2_introverts_colleagues"])
+def test_option_o1_is_analysed_with_the_settings_of_plan_a(stem: str) -> None:
+    assert settings_of(f"o1_{stem}_ai") == settings_of(stem)

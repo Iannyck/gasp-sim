@@ -57,6 +57,16 @@ Every file, in PowerShell (Windows):
 
     Get-ChildItem examples/experiments/compositions/*.yaml | ForEach-Object { uv run gasp-sim experiment $_.FullName }
 
+The settings of the analysis given after the runs are in `analysis/`, one file per
+experiment that needs them (A1, A2, A3, B1 and the two files of option O1). They need
+`gasp-sim` with ADR-0027 (version 0.2.0.dev0, commit `47c9607`, or later); the runs
+themselves are those of version 0.1.0. In a shell, each file analyses the experiment of
+the same name:
+
+    for s in examples/experiments/compositions/analysis/*.yaml; do
+      uv run gasp-sim analyze results/compositions_$(basename "$s" .yaml)-* --settings "$s"
+    done
+
 The runs are deterministic: the same files give the same numbers, whatever the number of
 processes.
 
@@ -86,8 +96,18 @@ Delete the folder `pilot/` afterwards; it is not part of the study.
   interaction ("does the proxy help more in this composition?").
 - `members.csv` gives the traits and the speech of every member of every run;
   `member_differences.csv` every member, GASP minus control, in the same repetition.
-  Comparing the unchanged members between cells, by group, is not yet in
-  `gasp-sim analyze` (needs N1 and N2 of the study).
+- The groups of members and the other measures of the plan were added to
+  `gasp-sim analyze` after the runs (ADR-0027): the files of `analysis/` give them with
+  `--settings` (see "Running them"). `member_cell_differences.csv` then compares the
+  unchanged members of a cell with the same members in the reference cell (contrasts P1
+  and P3), `member_group_differences.csv` two groups of the same cell (contrast P4), and
+  `cell_differences.csv` also compares the inequality of speech per consultation (contrast
+  P6) and the exposure to the proxy (`alert_exposure`, `waiting_share`, which have no
+  value without proxy). Speech per consultation is given on both scales (`scale:
+  absolute` and `logodds`). A group whose members change from cell to cell (the anxious
+  member of A1, the colleagues of A2) has no pair in `member_cell_differences.csv`: it
+  serves the contrasts within a cell. The outputs say that these settings were given
+  after the runs, and keep a copy of the file (`settings.yaml`).
 - The decline of participation starts with the first two hours in frame P (its climate
   changes slowly) and with the first window in frame AI; read it against the reference
   cell (ADR-0026).
