@@ -270,12 +270,23 @@ those declared. Settings can also be given after the runs in a file, with
 `--settings FILE`: a YAML file with keys of the section `analysis:` written at the top of
 the file. They replace those of the experiment file, the options replace them, the outputs
 say which settings changed, and a copy of the file is kept in the analysis
-(`settings.yaml`). Keep the file beside the experiment file to run the analysis again. The reference cell names the value, or the label, of every axis of the
-grid that varies; there is none by default. A warm-up must end
-where a time window starts (`recording: {window_hours: 0.5}` gives one window per cycle of
-consultations). The intervals measure the uncertainty due to the random draws of the
-simulation, under the assumptions of the model: with enough runs any difference, however
-small, has an interval that excludes 0, so read the size of the differences first.
+(`settings.yaml`). Keep the file beside the experiment file to run the analysis again.
+
+The reference cell names the value, or the label, of every axis of the grid that varies;
+there is none by default. A warm-up must end where a time window starts
+(`recording: {window_hours: 0.5}` gives one window per cycle of consultations). The
+intervals measure the uncertainty due to the random draws of the simulation, under the
+assumptions of the model: with enough runs any difference, however small, has an interval
+that excludes 0, so read the size of the differences first.
+
+The same runs analysed on two computers give the same values, except sometimes in the last
+digits of decimal numbers, such as the bounds of the intervals: mathematical functions can
+round differently from one system, or one version of NumPy and SciPy, to another. To
+compare two analyses, compare decimal numbers with a relative tolerance (1e-12 is ample),
+not character by character.
+
+A row of a comparison with no repetition compared says why in its last column, `reason`
+(for example `no value in control` for the exposure to the proxy).
 
 The decline of participation (`participation_decline`) is the participation of the first
 time window minus that of the last fifth of the windows: with `recording: {window_hours:
@@ -319,6 +330,41 @@ members whose traits are the same in the runs compared are kept (the same person
 others are counted in `excluded_members`. The mean of a group is taken in every run first,
 then the interval over the repetitions. Speech per consultation is also given in
 log-odds (`scale: logodds`).
+
+**Composition of the teams.** When the members are drawn at random (`personality:
+big_five`), every repetition is a different team, the same in every condition. The section
+`composition` relates the gain of each team to its composition:
+
+```yaml
+composition:
+  traits: [extraversion, agreeableness, neuroticism, psychological_safety]
+  responses: [participation]          # by default, the primary metric
+  models:
+    spread: [agreeableness_mean, agreeableness_sd, psychological_safety_mean]
+```
+
+For every column of `traits`, six descriptors of the team are computed from its members
+in the baseline: `_mean`, `_sd` (standard deviation over the members), `_min`, `_max`,
+`_above_mean` (maximum minus mean) and `_below_mean` (mean minus minimum). The analysis
+writes:
+
+- `team_descriptors.csv`: one row per team, with its descriptors, the level of every
+  response in the baseline and its gain in every other condition (enough for other
+  analyses in a spreadsheet);
+- `composition_correlations.csv`: the correlation of every descriptor with the level and
+  the gain, with a 95 % interval;
+- `composition_effects.csv`: every model of `models`, a linear regression of the level and
+  of the gain on the descriptors it names, with its coefficients (per unit of the
+  descriptor and per standard deviation between teams), their intervals, robust to unequal
+  variances (HC3), the inflation factor of each coefficient and the R² of the model. A
+  model that cannot be fitted (a descriptor constant over the teams, too few teams) says
+  why in `status`. Two descriptors of a model related by more than |r| = 0.7 are named in
+  a note.
+
+With a grid, each cell is analysed apart. A team whose members differ between conditions
+is left out and counted. These are relations within the model, under its assumptions:
+some are set by construction (the gain grows with the agreeableness of the team, because
+agreeableness sets the reaction to the alert).
 
 The measures of the members (`members.csv`, `member_differences.csv`) cover the whole run:
 they cannot exclude a warm-up. Experiments recorded before version 0.1 have no summary of

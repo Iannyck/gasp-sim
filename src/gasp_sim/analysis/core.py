@@ -226,6 +226,11 @@ class CellDifferenceRow:
         in the reference cell and in the cell.
     difference : MeanSummary
         Differences ``cell - reference cell``, repetition by repetition.
+    reason : str
+        Empty when repetitions were compared; otherwise why none could be (ADR-0028):
+        ``no value in <condition>`` (the metric has no value in any run of a condition,
+        such as the exposure to the proxy without proxy), ``no completed run of
+        <condition>``, or ``no repetition with every value``.
     """
 
     cell: int
@@ -238,6 +243,7 @@ class CellDifferenceRow:
     reference_mean: float | None
     cell_mean: float | None
     difference: MeanSummary
+    reason: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -611,9 +617,13 @@ def _cell_differences(
                     second = _value(values, after.get(repetition), metric, SINGLE)
                     if first is not None and second is not None:
                         pairs.append((first, second))
+                reason = _reason(values, ((before, condition), (after, condition)), metric, pairs)
                 rows.append(
-                    _cell_row(cell, reference, condition, metric, "level", None, pairs, repetitions)
-                )
+                    _cell_row(
+                        cell, reference, condition, metric, "level", None, pairs, repetitions,
+                        reason,
+                    )
+                )  # fmt: skip
             for condition in design.conditions:
                 if condition == baseline:
                     continue
@@ -630,12 +640,33 @@ def _cell_differences(
                     if all(value is not None for value in found):
                         a, b, c, d = (value or 0.0 for value in found)
                         pairs.append((b - a, d - c))
+                involved = zip(runs, (baseline, condition, baseline, condition), strict=True)
+                reason = _reason(values, tuple(involved), metric, pairs)
                 rows.append(
                     _cell_row(
-                        cell, reference, condition, metric, "gain", baseline, pairs, repetitions
+                        cell, reference, condition, metric, "gain", baseline, pairs, repetitions,
+                        reason,
                     )
-                )
+                )  # fmt: skip
     return tuple(rows)
+
+
+def _reason(
+    values: _Values,
+    involved: Sequence[tuple[Mapping[int, RunInfo], str]],
+    metric: str,
+    pairs: Sequence[tuple[float, float]],
+) -> str:
+    """Why no repetition could be compared; empty if some were (ADR-0028)."""
+    if pairs:
+        return ""
+    for case, condition in involved:
+        completed = [run for run in case.values() if run.completed]
+        if not completed:
+            return f"no completed run of {condition}"
+        if all(_value(values, run, metric, SINGLE) is None for run in completed):
+            return f"no value in {condition}"
+    return "no repetition with every value"
 
 
 def _cell_row(
@@ -647,6 +678,7 @@ def _cell_row(
     baseline: str | None,
     pairs: Sequence[tuple[float, float]],
     repetitions: Sequence[int],
+    reason: str,
 ) -> CellDifferenceRow:
     return CellDifferenceRow(
         cell=cell,
@@ -659,6 +691,7 @@ def _cell_row(
         reference_mean=summarize([first for first, _ in pairs]).mean,
         cell_mean=summarize([second for _, second in pairs]).mean,
         difference=summarize([second - first for first, second in pairs]),
+        reason=reason,
     )
 
 

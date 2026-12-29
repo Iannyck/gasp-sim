@@ -151,6 +151,11 @@ TABLES: dict[str, tuple[str, dict[str, str]]] = {
                 "hours; empty: the first time window."
             ),
             "as_declared": "Whether the settings of the analysis are those of the experiment file.",
+            "reason": (
+                "Empty when repetitions were compared; otherwise why none could be: no value "
+                "in a condition (such as the exposure to the proxy without proxy), no "
+                "completed run of a condition, or no repetition with every value."
+            ),
         },
     ),
     "run_values": (
@@ -314,6 +319,7 @@ def write_tables(result: AnalysisResult, directory: Path, *, as_declared: bool) 
                 result.warmup_hours,
                 result.decline_start_hours,
                 as_declared,
+                row.reason,
             ]
             for row in result.cell_differences
         ]

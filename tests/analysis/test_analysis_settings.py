@@ -59,3 +59,47 @@ def test_groups_contrasts_and_metrics_across_cells() -> None:
 def test_settings_that_are_refused(values: dict[str, object], message: str) -> None:
     with pytest.raises(ValidationError, match=message):
         settings(**values)
+
+
+def test_composition() -> None:
+    found = settings(
+        composition={
+            "traits": ("extraversion", "psychological_safety"),
+            "models": {"m1": ("extraversion_mean", "psychological_safety_below_mean")},
+        }
+    )
+    assert found.composition is not None
+    assert found.composition.responses is None
+    assert found.composition.models == {
+        "m1": ("extraversion_mean", "psychological_safety_below_mean")
+    }
+    assert settings(composition={"traits": ("a",)}).composition.models == {}  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ({}, "traits"),
+        ({"traits": ()}, "name at least one column"),
+        ({"traits": ("a", "a")}, "columns given twice: a"),
+        ({"traits": ("a",), "responses": ()}, "name at least one metric"),
+        ({"traits": ("a",), "responses": ("x", "x")}, "metrics given twice: x"),
+        ({"traits": ("a",), "models": {"M": ("a_mean",)}}, "'M': a name is made of lowercase"),
+        ({"traits": ("a",), "models": {"m": ()}}, "'m' has no descriptor"),
+        ({"traits": ("a",), "models": {"m": ("a_sd", "a_sd")}}, "descriptors given twice: a_sd"),
+        (
+            {"traits": ("a",), "models": {"m": ("b_mean",)}},
+            r"'b_mean' is not a column of traits followed by a statistic \(mean, sd, min, max, "
+            r"above_mean, below_mean\), such as a_mean",
+        ),
+        ({"traits": ("a",), "colour": 1}, "colour"),
+    ],
+)
+def test_compositions_that_are_refused(values: dict[str, object], message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        settings(composition=values)
+
+
+def test_responses_can_be_left_empty_explicitly() -> None:
+    found = settings(composition={"traits": ("a",), "responses": None})
+    assert found.composition is not None and found.composition.responses is None

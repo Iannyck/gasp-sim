@@ -149,6 +149,39 @@ def test_a_group_whose_members_all_change_has_empty_rows() -> None:
     assert {row.difference.mean for row in rows} == {None}
     level = find(rows, condition="control", measure="rate", scale="absolute", comparison="level")
     assert (level.excluded, level.excluded_members, level.members) == (2, 2, None)
+    assert level.reason == "members not the same people (or absent) in any repetition"
+    # Rows with pairs give no reason (ADR-0028).
+    others = group_cell_differences(DESIGN, DATA, MEMBERS, {"two": (1, 2)}, "control", 0)
+    assert {row.reason for row in others} == {""}
+
+
+def test_rows_without_pair_say_why() -> None:
+    tables = dict(TABLES)
+    for name in ("control-c1-r0", "control-c1-r1"):
+        found = run([0.8, 0.5, 0.9], [0.5, 0.5, 0.5])
+        found.table("speech")[1]["rate"] = None
+        tables[name] = found
+    data = member_data(DESIGN, tables, MEMBERS)
+    rows = group_cell_differences(DESIGN, data, MEMBERS, {"one": (1,)}, "control", 0)
+    level = find(rows, condition="control", measure="rate", scale="absolute", comparison="level")
+    assert level.reason == "no member with a value in every run"
+    # In cell 1, the run of gasp of repetition 1 failed; repetition 0 is left alone.
+    failed = Design(
+        DESIGN.conditions,
+        DESIGN.grid,
+        DESIGN.cells,
+        (*RUNS[:5], info(1, "gasp", 0, completed=False), *RUNS[6:]),
+    )
+    rows = group_cell_differences(failed, DATA, MEMBERS, {"one": (1,)}, "control", 0)
+    gain = find(rows, condition="gasp", measure="rate", scale="absolute", comparison="gain")
+    assert gain.reason == "no completed runs"
+    contrasts = group_contrasts(
+        failed, DATA, MEMBERS, {"a": (0,), "b": (1,)}, [("a", "b")], "control"
+    )
+    gain = find(
+        contrasts, cell=1, condition="gasp", measure="rate", scale="absolute", comparison="gain"
+    )
+    assert gain.reason == "no completed runs"
 
 
 def test_two_groups_are_compared_in_the_same_runs() -> None:
