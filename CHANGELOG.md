@@ -35,6 +35,11 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Metrics of GASP `alert_exposure` (consultations with the alert of the proxy, divided by
   the consultations) and `waiting_share` (share of the evaluations of the proxy after which
   it was waiting), over the whole run, without value when there is no proxy (ADR-0027).
+- The settings of the analysis of the study of compositions given after the runs
+  (`examples/experiments/compositions/analysis/`, one file for each of A1, A2, A3, B1 and
+  the two files of option O1): groups of members, contrasts and the metrics compared
+  across cells, for the contrasts P1, P3, P4 and P6 of its plan and the exposure to the
+  proxy; the test of the files of the study checks them.
 - `MemberSummaries.proportions` (columns compared that are shares), `Ratio(...,
   empty="no_value")` (an empty cell gives no value rather than 0),
   `ModelDefinition.single_value_metrics()` and `ExperimentAnalysis.settings_file`

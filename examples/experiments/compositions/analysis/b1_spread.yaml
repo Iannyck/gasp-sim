@@ -1,0 +1,20 @@
+# Settings of the analysis of plan B1, given after the runs (ADR-0027).
+#
+# The runs of b1_spread.yaml were made with version 0.1.0, before these settings existed.
+# They add the measures of the plan (docs/explorations/composition-study-plan.md) that
+# version 0.1.0 did not compare across cells; the outputs list them as changed after the
+# runs. No groups of members: the members are drawn, and their traits change with the
+# cell.
+#
+#   uv run gasp-sim analyze results/compositions_b1_spread-YYYYMMDD-HHMMSS \
+#       --settings examples/experiments/compositions/analysis/b1_spread.yaml
+
+# Participation and its decline as declared (contrast P5), the inequality of speech per
+# consultation (contrast P6), and the exposure to the proxy (need N5, descriptive: no value
+# without proxy, read between cells in the same condition).
+cell_metrics:
+  - participation
+  - participation_decline
+  - speech_gini_per_consultation
+  - alert_exposure
+  - waiting_share

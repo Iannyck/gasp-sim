@@ -1,0 +1,35 @@
+# Settings of the analysis of option O1 (plan A2 in frame AI), given after
+# the runs (ADR-0027): the same settings as analysis/a2_introverts_colleagues.yaml,
+# for the same contrasts in the other frame (exploratory).
+#
+# The runs of o1_a2_introverts_colleagues_ai.yaml were made with version 0.1.0, before these
+# settings existed. They read the contrasts of the plan
+# (docs/explorations/composition-study-plan.md) that version 0.1.0 could not
+# compute; the outputs list them as changed after the runs.
+#
+#   uv run gasp-sim analyze results/compositions_o1_a2_introverts_colleagues_ai-YYYYMMDD-HHMMSS \
+#       --settings examples/experiments/compositions/analysis/o1_a2_introverts_colleagues_ai.yaml
+
+# Members 0 to 3 are introverts (extraversion 0.2), the same people in every cell
+# (contrast P3, main): any difference of their speech between cells comes from their
+# colleagues, members 4 to 7, whose extraversion is 0.2, 0.5 (reference) or 0.8. The
+# colleagues change from cell to cell, so they are left out of the comparisons between
+# cells; they serve the contrast below.
+member_groups:
+  introverts: [0, 1, 2, 3]
+  colleagues: [4, 5, 6, 7]
+
+# Contrast P4 (main), read in the cell "extraverted colleagues": gain of the introverts
+# minus gain of their extraverted colleagues. In the other cells it is exploratory; with
+# introverted colleagues the two groups have the same profile.
+member_contrasts: [[introverts, colleagues]]
+
+# Participation and its decline as declared, the inequality of speech per consultation
+# (contrast P6), and the exposure to the proxy (need N5, descriptive: no value without
+# proxy, read between cells in the same condition).
+cell_metrics:
+  - participation
+  - participation_decline
+  - speech_gini_per_consultation
+  - alert_exposure
+  - waiting_share
