@@ -2,8 +2,9 @@
 
 These experiment files study how the effect of the proxy GASP depends on the composition of
 the team in terms of personality. The plan of the study, with its questions, hypotheses and
-criteria written before any run, is `docs/explorations/composition-study-plan.md`. Results
-will be those of the model under its assumptions, not empirical findings.
+criteria written before any run, is `docs/explorations/composition-study-plan.md`; the
+results are in `docs/explorations/composition-study-results.md`. They are results of the
+model under its assumptions, not empirical findings.
 
 **Run them with version 0.1.0 or later**: earlier versions do not record the traits of the
 members at the level `summary` (`summary/agents.csv`, ADR-0026), which the reading of the
