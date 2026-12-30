@@ -58,9 +58,10 @@ Every file, in PowerShell (Windows):
     Get-ChildItem examples/experiments/compositions/*.yaml | ForEach-Object { uv run gasp-sim experiment $_.FullName }
 
 The settings of the analysis given after the runs are in `analysis/`, one file per
-experiment that needs them (A1, A2, A3, B1 and the two files of option O1). They need
-`gasp-sim` with ADR-0027 (version 0.2.0.dev0, commit `47c9607`, or later); the runs
-themselves are those of version 0.1.0. In a shell, each file analyses the experiment of
+experiment that needs them (A1, A2, A3, B1, C and the two files of option O1). They need
+`gasp-sim` with ADR-0027 (version 0.2.0.dev0, commit `47c9607`, or later), and with
+ADR-0028 for plan C (commit `4d35d37` or later); the runs themselves are those of version
+0.1.0. In a shell, each file analyses the experiment of
 the same name:
 
     for s in examples/experiments/compositions/analysis/*.yaml; do
@@ -106,8 +107,19 @@ Delete the folder `pilot/` afterwards; it is not part of the study.
   value without proxy). Speech per consultation is given on both scales (`scale:
   absolute` and `logodds`). A group whose members change from cell to cell (the anxious
   member of A1, the colleagues of A2) has no pair in `member_cell_differences.csv`: it
-  serves the contrasts within a cell. The outputs say that these settings were given
-  after the runs, and keep a copy of the file (`settings.yaml`).
+  serves the contrasts within a cell. A row without pair says why in its last column,
+  `reason`; filter on an empty `reason` to keep the rows with values. The outputs say
+  that these settings were given after the runs, and keep a copy of the file
+  (`settings.yaml`).
+- Plan C relates the gain of every team drawn to its composition (ADR-0028):
+  `team_descriptors.csv` (one row per team: mean, standard deviation, minimum, maximum and
+  distances of the most extreme member for extraversion, agreeableness, neuroticism and
+  psychological safety, with the level of the control and the gain),
+  `composition_correlations.csv` (every descriptor with the gain and the level) and
+  `composition_effects.csv` (models M1, means and spreads, and M2, means and extreme
+  members: coefficients with robust intervals, per unit and per standard deviation
+  between teams, inflation factors, R²). It is exploratory: read the size of the
+  coefficients against that of the mean agreeableness, set by construction.
 - The decline of participation starts with the first two hours in frame P (its climate
   changes slowly) and with the first window in frame AI; read it against the reference
   cell (ADR-0026).
