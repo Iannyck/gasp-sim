@@ -40,6 +40,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the two files of option O1): groups of members, contrasts and the metrics compared
   across cells, for the contrasts P1, P3, P4 and P6 of its plan and the exposure to the
   proxy; the test of the files of the study checks them.
+- The settings of the analysis of plan C of the study of compositions given after the
+  runs (`examples/experiments/compositions/analysis/c_random_teams.yaml`): the section
+  `composition` with the models M1 (means and spreads) and M2 (means and extreme members)
+  of its plan; the README of the study says how to read the three tables.
 - `MemberSummaries.proportions` (columns compared that are shares), `Ratio(...,
   empty="no_value")` (an empty cell gives no value rather than 0),
   `ModelDefinition.single_value_metrics()` and `ExperimentAnalysis.settings_file`

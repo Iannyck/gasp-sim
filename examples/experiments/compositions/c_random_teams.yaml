@@ -7,8 +7,8 @@
 # Traits drawn for every member (personality "big_five", the frame's distributions). The
 # runs record what the link needs: summary/agents.csv (traits of every member) and
 # summary/run.csv (mean traits of every team); gasp-sim analyze gives the paired gain of
-# every repetition in run_values.csv. Relating the two is not yet in gasp-sim analyze (need
-# N4 of the study); it can be added after the runs.
+# every repetition in run_values.csv. gasp-sim analyze relates the two with the settings of
+# analysis/c_random_teams.yaml, given after the runs (ADR-0028).
 #
 # Expected by construction (plan, criterion K3): the gain grows with the mean
 # agreeableness of the team. Seeds 10001 to 11000 give exactly the runs of the reference

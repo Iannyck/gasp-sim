@@ -1,0 +1,51 @@
+# Settings of the analysis of plan C, given after the runs (ADR-0028).
+#
+# The runs of c_random_teams.yaml were made with version 0.1.0, before these settings
+# existed. They relate the gain of the proxy of every team drawn to its composition, as
+# the plan of the study asks (docs/explorations/composition-study-plan.md, plan C,
+# exploratory); the outputs list them as changed after the runs.
+#
+#   uv run gasp-sim analyze results/compositions_c_random_teams-YYYYMMDD-HHMMSS \
+#       --settings examples/experiments/compositions/analysis/c_random_teams.yaml
+#
+# Outputs: team_descriptors.csv (one row per team), composition_correlations.csv (every
+# descriptor with the gain and the level of the control) and composition_effects.csv (the
+# two models below).
+
+composition:
+  # Each column gives six descriptors over the eight members of a team: _mean, _sd
+  # (population standard deviation), _min, _max, _above_mean and _below_mean (distance of
+  # the most extreme member). Psychological safety is a covariate: drawn independently of
+  # the traits, it confounds nothing, but it explains much of the gain between teams.
+  traits: [extraversion, agreeableness, neuroticism, psychological_safety]
+
+  # The paired gain of participation (GASP minus control) and the level of the control.
+  responses: [participation]
+
+  # Two descriptors related by more than |r| = 0.7 do not go in the same model. Over the
+  # 2 000 teams of plan C, the mean and the standard deviation of a column are unrelated
+  # (r about 0), while the distance of the most extreme member is related to the
+  # standard deviation (r about 0.75): it goes in M2, without the standard deviations.
+  # The mean agreeableness is the check of construction (criterion K3 of the plan): its
+  # coefficient is the yardstick for the size of the others.
+  models:
+    # M1, the main form: means and spreads.
+    m1:
+      - extraversion_mean
+      - agreeableness_mean
+      - neuroticism_mean
+      - psychological_safety_mean
+      - extraversion_sd
+      - agreeableness_sd
+      - neuroticism_sd
+      - psychological_safety_sd
+    # M2, the extreme members, as in plans A1 (one anxious member) and A2 (introverts):
+    # the means, the most anxious member above the mean neuroticism and the least
+    # extraverted member below the mean extraversion.
+    m2:
+      - extraversion_mean
+      - agreeableness_mean
+      - neuroticism_mean
+      - psychological_safety_mean
+      - neuroticism_above_mean
+      - extraversion_below_mean

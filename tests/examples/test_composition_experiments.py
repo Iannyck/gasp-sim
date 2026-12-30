@@ -218,12 +218,15 @@ def test_the_settings_after_the_runs_cover_the_experiments_of_the_plan() -> None
         "a2_introverts_colleagues",
         "a3_spread_hand_made",
         "b1_spread",
+        "c_random_teams",
         "o1_a1_anxious_member_ai",
         "o1_a2_introverts_colleagues_ai",
     ]
 
 
-@pytest.mark.parametrize("path", SETTINGS, ids=lambda path: path.stem)
+@pytest.mark.parametrize(
+    "path", [path for path in SETTINGS if path.stem != "c_random_teams"], ids=lambda p: p.stem
+)
 def test_each_file_of_settings_is_valid_for_its_experiment(path: Path) -> None:
     assert (FOLDER / path.name).is_file()
     settings = settings_of(path.stem)
@@ -262,3 +265,19 @@ def test_the_unchanged_groups_are_the_same_people_in_every_cell(
 @pytest.mark.parametrize("stem", ["a1_anxious_member", "a2_introverts_colleagues"])
 def test_option_o1_is_analysed_with_the_settings_of_plan_a(stem: str) -> None:
     assert settings_of(f"o1_{stem}_ai") == settings_of(stem)
+
+
+def test_the_settings_of_plan_c_declare_the_models_of_the_plan() -> None:
+    assert (FOLDER / "c_random_teams.yaml").is_file()
+    composition = settings_of("c_random_teams").composition
+    assert composition is not None
+    traits = ("extraversion", "agreeableness", "neuroticism", "psychological_safety")
+    assert composition.traits == traits
+    assert composition.responses == ("participation",)
+    means = tuple(f"{trait}_mean" for trait in traits)
+    assert composition.models == {
+        "m1": means + tuple(f"{trait}_sd" for trait in traits),
+        "m2": (*means, "neuroticism_above_mean", "extraversion_below_mean"),
+    }
+    # No standard deviation beside the distance of the most extreme member (r about 0.75).
+    assert not any(term.endswith("_sd") for term in composition.models["m2"])
