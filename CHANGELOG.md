@@ -47,6 +47,13 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   runs (`examples/experiments/compositions/analysis/c_random_teams.yaml`): the section
   `composition` with the models M1 (means and spreads) and M2 (means and extreme members)
   of its plan; the README of the study says how to read the three tables.
+- The plan of the robustness study of compositions, written before any run:
+  `docs/explorations/robustness-study-plan.md`, and its 14 experiment files in
+  `examples/experiments/robustness/` (84 000 runs, to be run with version 0.1.0): plans A1
+  and A2 of the study of compositions with one setting of frame P changed at a time
+  (perception of the climate, weight of the climate, weight of the courage) or other values
+  of the compositions, with a README and a test of the files. No setting of the simulator
+  is changed.
 - `MemberSummaries.proportions` (columns compared that are shares), `Ratio(...,
   empty="no_value")` (an empty cell gives no value rather than 0),
   `ModelDefinition.single_value_metrics()` and `ExperimentAnalysis.settings_file`

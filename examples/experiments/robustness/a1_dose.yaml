@@ -1,0 +1,69 @@
+# Robustness study, values of the compositions: plan A1 with one anxious member at
+# neuroticism 0.7 or 0.8 (0.9 in the study of compositions), in frame P. Does the effect of
+# the anxious member on the others (members 2 to 7, the same people in every cell) grow in
+# proportion to their fear, or faster at the extreme?
+#
+# Member 1 is not anxious here: only member 0 changes. The neutral cell repeats the neutral
+# cell of compositions/a1_anxious_member.yaml (same seeds): its runs must be identical
+# (check K1 of the plan). Seeds 10001 to 11000.
+#
+# Results of the model under its assumptions, not empirical findings. Plan of the study:
+# docs/explorations/robustness-study-plan.md.
+#
+#   uv run gasp-sim experiment examples/experiments/robustness/a1_dose.yaml --dry-run
+#   uv run gasp-sim experiment examples/experiments/robustness/a1_dose.yaml
+#   uv run gasp-sim analyze results/robustness_a1_dose-YYYYMMDD-HHMMSS \
+#       --settings examples/experiments/compositions/analysis/a1_anxious_member.yaml
+
+name: robustness_a1_dose
+base: ../compositions/frames/frame_p.yaml
+seeds: {first: 10001, count: 1000}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp: {}                 # the frame as it is
+
+grid:
+  composition:
+    labels: [neutral, anxious 0.7, anxious 0.8]
+    set:
+      - personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # member 0
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+      - personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.7}   # member 0: anxious, N 0.7
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+      - personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.8}   # member 0: anxious, N 0.8
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+
+recording: {window_hours: 0.5}
+analysis:
+  baseline: control
+  warmup_hours: 0
+  decline_start_hours: 2
+  reference_cell: {composition: neutral}
