@@ -148,6 +148,8 @@ class GroupCellRow:
         gain (``gain``), in the reference cell and in the cell.
     difference : MeanSummary
         Differences ``cell - reference cell``, repetition by repetition.
+    reason : str
+        Empty when repetitions were compared; otherwise why none could be (ADR-0028).
     """
 
     group: str
@@ -164,6 +166,7 @@ class GroupCellRow:
     reference_mean: float | None
     cell_mean: float | None
     difference: MeanSummary
+    reason: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,6 +196,8 @@ class GroupContrastRow:
         of each group.
     difference : MeanSummary
         Differences ``first - second``, repetition by repetition.
+    reason : str
+        Empty when repetitions were compared; otherwise why none could be (ADR-0028).
     """
 
     first: str
@@ -210,6 +215,7 @@ class GroupContrastRow:
     first_mean: float | None
     second_mean: float | None
     difference: MeanSummary
+    reason: str = ""
 
 
 def group_cell_differences(
@@ -320,6 +326,18 @@ class _Outcome:
     counts: tuple[tuple[int, ...], ...]
     repetitions: int
     excluded_members: int
+    completed: int = 0
+    without_value: int = 0
+
+    def reason(self) -> str:
+        """Why no repetition could be compared; empty if some were (ADR-0028)."""
+        if self.pairs:
+            return ""
+        if not self.completed:
+            return "no completed runs"
+        if not self.without_value:
+            return "members not the same people (or absent) in any repetition"
+        return "no member with a value in every run"
 
 
 def _by_case(design: Design) -> dict[tuple[int, str], dict[int, RunInfo]]:
@@ -353,25 +371,25 @@ def _runs_of(
 
 def _kept(
     rows: Sequence[_Rows], group: Sequence[int], measure: str, scale: Scale
-) -> tuple[list[list[float]], int]:
+) -> tuple[list[list[float]], int, int]:
     """Return the values of the members of a group comparable in these runs, run by run.
 
     A member is kept when it has the same row of traits in every run and a value in every
     run (on the log-odds scale, strictly between 0 and 1).
     """
     kept: list[list[float]] = []
-    left = 0
+    other_people = without_value = 0
     for member in group:
         traits = [run[0].get(member) for run in rows]
         if traits[0] is None or any(found != traits[0] for found in traits[1:]):
-            left += 1
+            other_people += 1
             continue
         values = [_value(run[1].get(member, {}).get(measure), scale) for run in rows]
         if any(value is None for value in values):
-            left += 1
+            without_value += 1
             continue
         kept.append([value for value in values if value is not None])
-    return kept, left
+    return kept, other_people, without_value
 
 
 def _value(value: Value, scale: Scale) -> float | None:
@@ -413,19 +431,21 @@ def _compare(
     repetitions = sorted(set().union(*(case.keys() for case in runs)))
     pairs: list[tuple[float, float]] = []
     counts: list[tuple[int, ...]] = []
-    left = 0
+    left = completed = without_value = 0
     for repetition in repetitions:
         rows = _runs_of(runs, repetition, data)
         if rows is None:
             continue
-        kept, missing = _kept(rows, group, measure, scale)
-        left += missing
+        completed += 1
+        kept, other_people, missing = _kept(rows, group, measure, scale)
+        left += other_people + missing
+        without_value += missing
         if not kept:
             continue
         found = [pair(values) for values in kept]
         pairs.append((fmean(first for first, _ in found), fmean(second for _, second in found)))
         counts.append((len(kept),))
-    return _Outcome(tuple(pairs), tuple(counts), len(repetitions), left)
+    return _Outcome(tuple(pairs), tuple(counts), len(repetitions), left, completed, without_value)
 
 
 def _contrast(
@@ -441,14 +461,16 @@ def _contrast(
     repetitions = sorted(set().union(*(case.keys() for case in runs)))
     pairs: list[tuple[float, float]] = []
     counts: list[tuple[int, ...]] = []
-    left = 0
+    left = completed = without_value = 0
     for repetition in repetitions:
         rows = _runs_of(runs, repetition, data)
         if rows is None:
             continue
-        kept_first, missing_first = _kept(rows, first, measure, scale)
-        kept_second, missing_second = _kept(rows, second, measure, scale)
-        left += missing_first + missing_second
+        completed += 1
+        kept_first, people_first, missing_first = _kept(rows, first, measure, scale)
+        kept_second, people_second, missing_second = _kept(rows, second, measure, scale)
+        left += people_first + missing_first + people_second + missing_second
+        without_value += missing_first + missing_second
         if not kept_first or not kept_second:
             continue
         pairs.append(
@@ -458,7 +480,7 @@ def _contrast(
             )
         )
         counts.append((len(kept_first), len(kept_second)))
-    return _Outcome(tuple(pairs), tuple(counts), len(repetitions), left)
+    return _Outcome(tuple(pairs), tuple(counts), len(repetitions), left, completed, without_value)
 
 
 def _mean_count(counts: Sequence[tuple[int, ...]], index: int) -> float | None:
@@ -490,6 +512,7 @@ def _cell_row(
         reference_mean=summarize([first for first, _ in outcome.pairs]).mean,
         cell_mean=summarize([second for _, second in outcome.pairs]).mean,
         difference=summarize([second - first for first, second in outcome.pairs]),
+        reason=outcome.reason(),
     )
 
 
@@ -519,6 +542,7 @@ def _contrast_row(
         first_mean=summarize([one for one, _ in outcome.pairs]).mean,
         second_mean=summarize([other for _, other in outcome.pairs]).mean,
         difference=summarize([one - other for one, other in outcome.pairs]),
+        reason=outcome.reason(),
     )
 
 

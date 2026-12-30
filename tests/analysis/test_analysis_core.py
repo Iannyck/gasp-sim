@@ -319,3 +319,14 @@ def test_the_start_times_of_many_windows_are_shortened() -> None:
     design = Design(("control",), (), ((),), (info(0, "control", 0),))
     with pytest.raises(AnalysisError, match=r"start at 0.5, 1, 1.5, 2, 2.5, \.\.\. h"):
         analyze(design, found, [DECLINE], decline_start_hours=0.75)
+
+
+def test_rows_of_cells_without_pair_say_why() -> None:
+    # Cell 0 has repetition 1 only, cell 1 repetition 0 only: values, but never together.
+    runs = (info(0, "control", 1), info(1, "control", 0))
+    found = {run.run_id: tables(0.3, 0.3, {}) for run in runs}
+    design = Design(("control",), ("x",), (("1",), ("2",)), runs)
+    result = analyze(design, found, [PART], across_cells=["part"], reference_cell=0)
+    assert [row.reason for row in result.cell_differences] == ["no repetition with every value"]
+    full = analyze(DESIGN, TABLES, [PART], across_cells=["part"], reference_cell=0)
+    assert {row.reason for row in full.cell_differences} == {""}

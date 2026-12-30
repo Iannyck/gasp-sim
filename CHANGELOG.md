@@ -45,6 +45,21 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `ModelDefinition.single_value_metrics()` and `ExperimentAnalysis.settings_file`
   (ADR-0027).
 
+- The gain of each team related to its composition: section `composition` of the
+  settings of the analysis (`traits`, `responses`, `models`). For every team (a cell and a
+  repetition, the same team in every condition), six descriptors of each column of the
+  members (mean, standard deviation over the members, minimum, maximum, maximum minus mean,
+  mean minus minimum) in `team_descriptors.csv`, with the level and the gain of every
+  response; the correlation of every descriptor with them in
+  `composition_correlations.csv` (interval from Fisher's transformation); linear models in
+  `composition_effects.csv` (ordinary least squares, HC3 standard errors, Student
+  intervals, coefficients per unit and per standard deviation, inflation factors, R², a
+  status when a model cannot be fitted). They apply to experiments recorded with version
+  0.1.0 (ADR-0028).
+- A column `reason` at the end of `cell_differences.csv`, `member_cell_differences.csv`
+  and `member_group_differences.csv`: why a row has no repetition compared, empty
+  otherwise (ADR-0028).
+
 ### Changed
 
 - Analyses of GASP have rows for the two metrics of the exposure to the proxy in
@@ -52,6 +67,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   unchanged. A metric without any pair in a cell (no value in the baseline) is left out of
   the figure `differences`; in the figures across cells, a panel without difference says
   why, and a map shows the condition itself (ADR-0027).
+- `gasp-sim analyze` checks groups of members and the composition before creating the
+  directory of the analysis: settings refused leave no directory behind (ADR-0028).
+- README, analysis: a paragraph split in two, and how to compare two analyses of the same
+  runs on different computers (a relative tolerance, the last digits can differ).
 
 ## [0.1.0] - 2026-12-13
 

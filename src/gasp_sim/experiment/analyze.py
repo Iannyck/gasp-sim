@@ -38,6 +38,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from gasp_sim.analysis.cells import find_reference_cell
+from gasp_sim.analysis.composition import CompositionResult, compose, descriptor_names
 from gasp_sim.analysis.core import AnalysisError, AnalysisResult, Design, RunInfo, analyze
 from gasp_sim.analysis.files import (
     TABLES,
@@ -49,6 +50,7 @@ from gasp_sim.analysis.files import (
 from gasp_sim.analysis.groups import (
     GroupCellRow,
     GroupContrastRow,
+    MemberData,
     check_groups,
     group_cell_differences,
     group_contrasts,
@@ -56,7 +58,12 @@ from gasp_sim.analysis.groups import (
 )
 from gasp_sim.analysis.members import MemberSummaries, member_differences, member_table
 from gasp_sim.analysis.metrics import RunTables, Value
-from gasp_sim.analysis.settings import AnalysisSettings
+from gasp_sim.analysis.settings import (
+    DESCRIPTOR_STATISTICS,
+    AnalysisSettings,
+    CompositionSettings,
+    descriptor_parts,
+)
 from gasp_sim.analysis.stats import CONFIDENCE
 from gasp_sim.config.loader import ConfigError, read_yaml
 from gasp_sim.experiment.batch import ExperimentSettings
@@ -91,6 +98,12 @@ _GROUPS_NOTE = (
     "independent. On the log-odds scale, every member's value is turned into log-odds "
     "first; values of 0 or 1 are left out. The summaries of the members cover the whole "
     "run: they do not exclude the warm-up."
+)
+
+_REASON = (
+    "Empty when repetitions were compared; otherwise why none could be: no completed runs, "
+    "members not the same people (or absent) in any repetition, or no member with a value "
+    "in every run (ADR-0028)."
 )
 
 #: Name of the copy of the file of settings in the directory of an analysis.
@@ -226,10 +239,14 @@ def analyze_experiment(
     metrics = definition.analysis_metrics()
     names = {name for metric in metrics for name in metric.summaries}
     members = definition.members
-    if settings.member_groups is not None and members is None:
+    uses_members = [
+        name for name in ("member_groups", "composition") if getattr(settings, name) is not None
+    ]
+    if uses_members and members is None:
         raise AnalysisError(
-            f"member_groups: model {definition.name!r} does not describe its members"
+            f"{uses_members[0]}: model {definition.name!r} does not describe its members"
         )
+    responses = _responses(definition, settings)
     missing: tuple[str, ...] = ()
     if members is not None:
         missing = tuple(
@@ -238,11 +255,11 @@ def analyze_experiment(
             if name not in names and not (folder / "summary" / f"{name}.csv").exists()
         )
         names |= set(members.summaries) - set(missing)
-        if settings.member_groups is not None and members.traits in missing:
+        if uses_members and members.traits in missing:
             raise AnalysisError(
-                f"member_groups: the experiment has no summary {members.traits!r} of the "
+                f"{uses_members[0]}: the experiment has no summary {members.traits!r} of the "
                 "traits of the members (recorded since gasp-sim 0.1); run it again to "
-                "compare groups of members"
+                "compare groups of members or relate the gain to the composition"
             )
     tables = _tables(folder, design, names)
     result = analyze(
@@ -255,18 +272,32 @@ def analyze_experiment(
         decline_start_hours=settings.decline_start_hours,
         reference_cell=reference,
     )
+    # Everything that can refuse the settings is checked before the directory is created.
+    data = None if not uses_members or members is None else member_data(design, tables, members)
+    if data is not None and settings.member_groups is not None:
+        check_groups(data, settings.member_groups)
+    composition = (
+        None
+        if data is None or settings.composition is None
+        else _compose(design, data, result, settings.composition, responses, members)
+    )
     now = (clock or _utc_now)()
     path = _new_directory(folder, now)
     written = write_tables(result, path, as_declared=not changed)
     extra, notes, report = _member_tables(definition, result, tables, missing, path)
-    if settings.member_groups is not None and members is not None:
-        found, group_notes, group_report = _group_tables(
-            result, tables, members, settings, not changed, path
-        )
-        extra.update(found)
-        notes = (*notes, *group_notes)
-        if report is not None:
-            report["groups"] = group_report
+    if data is not None and members is not None and report is not None:
+        if settings.member_groups is not None:
+            found, group_notes, report["groups"] = _group_tables(
+                result, data, members, settings, not changed, path
+            )
+            extra.update(found)
+            notes = (*notes, *group_notes)
+        if composition is not None and settings.composition is not None:
+            found, report["composition"] = _composition_tables(
+                result, composition, settings.composition, responses, not changed, path
+            )
+            extra.update(found)
+            notes = (*notes, *composition.notes)
     if settings_text is not None:
         (path / SETTINGS_COPY).write_text(settings_text, encoding="utf-8", newline="\n")
     drawn: tuple[Path, ...] = ()
@@ -349,7 +380,7 @@ _GROUP_SCALES = {
 
 def _group_tables(
     result: AnalysisResult,
-    tables: Mapping[str, RunTables],
+    data: MemberData,
     members: MemberSummaries,
     settings: AnalysisSettings,
     as_declared: bool,
@@ -358,8 +389,6 @@ def _group_tables(
     """Write the comparisons of groups of members (ADR-0027)."""
     groups = settings.member_groups or {}
     design = result.design
-    data = member_data(design, tables, members)
-    check_groups(data, groups)
     notes: list[str] = []
     extra: dict[str, ExtraTable] = {}
     report: dict[str, Any] = {
@@ -398,6 +427,7 @@ def _group_tables(
             "cell_mean",
             *statistics,
             "as_declared",
+            "reason",
         )
         columns = {
             "group": "Group of members (member_groups).",
@@ -439,6 +469,7 @@ def _group_tables(
                 name: text.format(what="cell - reference cell") for name, text in statistics.items()
             },
             "as_declared": "Whether the settings of the analysis are those of the experiment file.",
+            "reason": _REASON,
         }
         extra["member_cell_differences"] = ExtraTable(
             write_csv(
@@ -489,6 +520,7 @@ def _group_tables(
             "second_mean",
             *statistics,
             "as_declared",
+            "reason",
         )
         columns = {
             "first_group": "First group of members; differences are first - second.",
@@ -531,6 +563,7 @@ def _group_tables(
             ),
             **{name: text.format(what="first - second") for name, text in statistics.items()},
             "as_declared": "Whether the settings of the analysis are those of the experiment file.",
+            "reason": _REASON,
         }
         extra["member_group_differences"] = ExtraTable(
             write_csv(
@@ -546,6 +579,280 @@ def _group_tables(
         )
         report["contrasts"] = {"rows": len(contrasts)}
     return extra, tuple(notes), report
+
+
+def _responses(definition: ModelDefinition[Any], settings: AnalysisSettings) -> tuple[str, ...]:
+    """Return the responses related to the composition: those declared, or the primary."""
+    if settings.composition is None:
+        return ()
+    allowed = definition.single_value_metrics()
+    if settings.composition.responses is None:
+        primary = definition.primary()
+        if primary is None:
+            raise AnalysisError(
+                f"composition: model {definition.name!r} has no primary metric; name the "
+                f"responses (metrics: {', '.join(allowed)})"
+            )
+        return (primary,)
+    unknown = [name for name in settings.composition.responses if name not in allowed]
+    if unknown:
+        raise AnalysisError(
+            f"composition: responses: {', '.join(map(repr, unknown))} is not a metric of model "
+            f"{definition.name!r} with one value per run (metrics: {', '.join(allowed)})"
+        )
+    return settings.composition.responses
+
+
+def _compose(
+    design: Design,
+    data: MemberData,
+    result: AnalysisResult,
+    settings: CompositionSettings,
+    responses: tuple[str, ...],
+    members: MemberSummaries | None,
+) -> CompositionResult:
+    """Check the columns of the members, then relate the gain to the composition."""
+    columns = {key for traits, _ in data.runs.values() for row in traits.values() for key in row}
+    unknown = [name for name in settings.traits if name not in columns]
+    if unknown:
+        found = sorted(columns - {"agent" if members is None else members.column})
+        raise AnalysisError(
+            f"composition: traits: {', '.join(map(repr, unknown))} is not a column of the "
+            f"summary of the members (columns: {', '.join(found)})"
+        )
+    return compose(design, data, result, settings, responses)
+
+
+def _composition_tables(
+    result: AnalysisResult,
+    composition: CompositionResult,
+    settings: CompositionSettings,
+    responses: tuple[str, ...],
+    as_declared: bool,
+    path: Path,
+) -> tuple[dict[str, ExtraTable], dict[str, Any]]:
+    """Write the descriptors of the teams, the correlations and the models (ADR-0028)."""
+    design = result.design
+    descriptors = descriptor_names(settings.traits)
+    gains = [
+        (response, condition)
+        for response in responses
+        for condition in design.conditions
+        if condition != result.baseline
+    ]
+    grid_columns = {axis: f"Value of {axis} in the cell (grid)." for axis in design.grid}
+    header = (
+        "cell",
+        *design.grid,
+        "repetition",
+        "seed",
+        "same_traits",
+        *descriptors,
+        *(f"{response}_{result.baseline}" for response in responses),
+        *(f"{response}_gain_{condition}" for response, condition in gains),
+    )
+    columns: dict[str, str] = {
+        "cell": "Cell of the grid, from 0.",
+        **grid_columns,
+        "repetition": "Repetition: one team, the same in every condition (same seed).",
+        "seed": "Seed of the repetition.",
+        "same_traits": (
+            "Whether every member has the same row of traits in every condition; if not, the "
+            "team is left out of the correlations and models."
+        ),
+    }
+    for descriptor in descriptors:
+        trait, statistic = descriptor_parts(descriptor, settings.traits) or (descriptor, "")
+        columns[descriptor] = (
+            f"{trait} of the members, {DESCRIPTOR_STATISTICS[statistic]}, in the baseline."
+        )
+    for response in responses:
+        columns[f"{response}_{result.baseline}"] = (
+            f"{response} in the baseline ({result.baseline}): the level."
+        )
+    for response, condition in gains:
+        columns[f"{response}_gain_{condition}"] = (
+            f"{response} in {condition} minus {response} in {result.baseline}, same team."
+        )
+    teams = [
+        [
+            team.cell,
+            *design.cells[team.cell],
+            team.repetition,
+            team.seed,
+            team.same_traits,
+            *(team.descriptors[name] for name in descriptors),
+            *(team.levels[response] for response in responses),
+            *(team.gains[response, condition] for response, condition in gains),
+        ]
+        for team in composition.teams.teams
+    ]
+    extra = {
+        "team_descriptors": ExtraTable(
+            write_csv(path, "team_descriptors", header, teams),
+            "One row per team (a cell and a repetition): descriptors of the team computed "
+            "from the members of the baseline, the level of every response in the baseline "
+            "and its gain in every other condition (ADR-0028).",
+            columns,
+        )
+    }
+    response_columns = {
+        "response": "Metric related to the composition.",
+        "comparison": (
+            "level: the metric in the baseline. gain: the metric in the condition minus the "
+            "metric in the baseline, same team."
+        ),
+        "condition": "Condition (for level, the baseline).",
+        "baseline": "For gain, the condition the gains are measured from; empty for level.",
+    }
+    header = (
+        "cell",
+        *design.grid,
+        "response",
+        "comparison",
+        "condition",
+        "baseline",
+        "descriptor",
+        "r",
+        "ci_low",
+        "ci_high",
+        "teams",
+        "status",
+        "as_declared",
+    )
+    rows = [
+        [
+            row.cell,
+            *design.cells[row.cell],
+            row.response,
+            row.comparison,
+            row.condition,
+            row.baseline,
+            row.descriptor,
+            row.r,
+            row.low,
+            row.high,
+            row.teams,
+            row.status,
+            as_declared,
+        ]
+        for row in composition.correlations
+    ]
+    extra["composition_correlations"] = ExtraTable(
+        write_csv(path, "composition_correlations", header, rows),
+        "Correlation of every descriptor of the team with every response, over the teams "
+        "of each cell, with a 95 % interval from Fisher's transformation (ADR-0028).",
+        {
+            "cell": "Cell of the grid, from 0.",
+            **grid_columns,
+            **response_columns,
+            "descriptor": "Descriptor of the team (see team_descriptors.csv).",
+            "r": "Pearson's correlation of the descriptor with the response over the teams.",
+            "ci_low": "Lower bound of the 95 % interval (Fisher's transformation).",
+            "ci_high": "Upper bound of the 95 % interval (Fisher's transformation).",
+            "teams": "Teams used: same members in every condition and a value.",
+            "status": "ok, or why there is no value (too few teams, constant values).",
+            "as_declared": "Whether the settings of the analysis are those of the experiment file.",
+        },
+    )
+    report: dict[str, Any] = {
+        "traits": list(settings.traits),
+        "responses": list(responses),
+        "models": {name: list(terms) for name, terms in settings.models.items()},
+        "teams": len(composition.teams.teams),
+        "teams_without_baseline": composition.teams.missing,
+        "teams_with_other_members": sum(
+            1 for team in composition.teams.teams if not team.same_traits
+        ),
+    }
+    if not settings.models:
+        return extra, report
+    header = (
+        "cell",
+        *design.grid,
+        "model",
+        "response",
+        "comparison",
+        "condition",
+        "baseline",
+        "term",
+        "coefficient",
+        "standard_error",
+        "ci_low",
+        "ci_high",
+        "coefficient_per_sd",
+        "ci_low_per_sd",
+        "ci_high_per_sd",
+        "vif",
+        "teams",
+        "excluded_teams",
+        "r_squared",
+        "status",
+        "as_declared",
+    )
+    rows = [
+        [
+            row.cell,
+            *design.cells[row.cell],
+            row.model,
+            row.response,
+            row.comparison,
+            row.condition,
+            row.baseline,
+            row.term,
+            row.coefficient,
+            row.standard_error,
+            row.low,
+            row.high,
+            row.per_sd,
+            row.per_sd_low,
+            row.per_sd_high,
+            row.vif,
+            row.teams,
+            row.excluded,
+            row.r_squared,
+            row.status,
+            as_declared,
+        ]
+        for row in composition.effects
+    ]
+    extra["composition_effects"] = ExtraTable(
+        write_csv(path, "composition_effects", header, rows),
+        "Linear models of every response on descriptors of the team, in each cell: ordinary "
+        "least squares with an intercept, main effects only, HC3 standard errors and 95 % "
+        "Student intervals with n - k - 1 degrees of freedom (ADR-0028).",
+        {
+            "cell": "Cell of the grid, from 0.",
+            **grid_columns,
+            "model": "Model (composition: models).",
+            **response_columns,
+            "term": "Descriptor of the team, or intercept.",
+            "coefficient": "Change of the response for one unit of the descriptor.",
+            "standard_error": "Standard error robust to heteroscedasticity (HC3).",
+            "ci_low": "Lower bound of the 95 % Student interval of the coefficient.",
+            "ci_high": "Upper bound of the 95 % Student interval of the coefficient.",
+            "coefficient_per_sd": (
+                "Change of the response for one standard deviation of the descriptor between "
+                "the teams (sample standard deviation over the teams used); empty for the "
+                "intercept."
+            ),
+            "ci_low_per_sd": "Lower bound of the interval, per standard deviation.",
+            "ci_high_per_sd": "Upper bound of the interval, per standard deviation.",
+            "vif": (
+                "Variance inflation factor of the descriptor: 1 / (1 - R²) of it on the other "
+                "descriptors of the model; empty for the intercept."
+            ),
+            "teams": "Teams used: same members in every condition and a value.",
+            "excluded_teams": "Teams of the cell left out (other members, failed run, no value).",
+            "r_squared": "Share of the variance of the response the model accounts for.",
+            "status": (
+                "ok, or why the model has no value (too few teams, constant descriptor, "
+                "descriptors that depend linearly on each other)."
+            ),
+            "as_declared": "Whether the settings of the analysis are those of the experiment file.",
+        },
+    )
+    return extra, report
 
 
 def _difference_columns() -> dict[str, str]:
@@ -582,6 +889,7 @@ def _group_cell_values(row: GroupCellRow, design: Design, as_declared: bool) -> 
         summary.high,
         summary.positive_share,
         as_declared,
+        row.reason,
     ]
 
 
@@ -612,6 +920,7 @@ def _group_contrast_values(
         summary.high,
         summary.positive_share,
         as_declared,
+        row.reason,
     ]
 
 
