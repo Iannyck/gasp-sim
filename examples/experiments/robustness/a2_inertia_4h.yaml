@@ -1,0 +1,75 @@
+# Robustness study, plan A2 (introverts and their colleagues; question Q2),
+# variant "inertia_4h": the cells, conditions and seeds of
+# examples/experiments/compositions/a2_introverts_colleagues.yaml, in frame P with one change:
+#
+#   climate_rule.inertia_hours: 4
+#
+# The climate (here, each member's impression of it) follows the participation with an
+# inertia of 4 working hours instead of 16: a silence reaches the others sooner.
+#
+# The change is a rule fixed before the runs (half and double of the value of frame P, or
+# the other perception), not a value chosen for its results (decision T6). Everything else
+# is frame P. Seeds 10001 to 11000, as in the study of compositions: the same teams, so that
+# every run pairs with the run of frame P of the same cell, condition and seed.
+#
+# Results of the model under its assumptions, not empirical findings. Plan of the study:
+# docs/explorations/robustness-study-plan.md.
+#
+#   uv run gasp-sim experiment examples/experiments/robustness/a2_inertia_4h.yaml --dry-run
+#   uv run gasp-sim experiment examples/experiments/robustness/a2_inertia_4h.yaml
+#   uv run gasp-sim analyze results/robustness_a2_inertia_4h-YYYYMMDD-HHMMSS \
+#       --settings examples/experiments/compositions/analysis/a2_introverts_colleagues.yaml
+
+name: robustness_a2_inertia_4h
+base: ../compositions/frames/frame_p.yaml
+seeds: {first: 10001, count: 1000}
+
+# The change applies to both conditions; it is the only difference with frame P.
+conditions:
+  control: {proxy: none, climate_rule.inertia_hours: 4}   # no affective proxy
+  gasp: {climate_rule.inertia_hours: 4}   # the proxy of frame P
+
+grid:
+  colleagues:
+    labels: [introverted colleagues, neutral colleagues, extraverted colleagues]
+    set:
+      - personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}   # members 0 to 3:
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}   # introverts, the
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}   # same in every
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}   # cell
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}   # members 4 to 7:
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}   # introverted
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}   # colleagues
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+      - personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # members 4 to 7:
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # neutral
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # colleagues
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+      - personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.8, agreeableness: 0.5, neuroticism: 0.5}   # members 4 to 7:
+            - {extraversion: 0.8, agreeableness: 0.5, neuroticism: 0.5}   # extraverted
+            - {extraversion: 0.8, agreeableness: 0.5, neuroticism: 0.5}   # colleagues
+            - {extraversion: 0.8, agreeableness: 0.5, neuroticism: 0.5}
+
+recording: {window_hours: 0.5}
+analysis:
+  baseline: control
+  warmup_hours: 0
+  decline_start_hours: 2
+  reference_cell: {colleagues: neutral colleagues}

@@ -1,0 +1,65 @@
+# Robustness study, values of the compositions: plan A2 with milder differences. The
+# introverts (members 0 to 3, the same people in every cell) have extraversion 0.35 instead
+# of 0.2, and their colleagues 0.35, 0.5 or 0.65 instead of 0.2, 0.5 or 0.8, in frame P.
+# Does the effect of the colleagues on the introverts shrink in proportion?
+#
+# Seeds 10001 to 11000. Results of the model under its assumptions, not empirical findings.
+# Plan of the study: docs/explorations/robustness-study-plan.md.
+#
+#   uv run gasp-sim experiment examples/experiments/robustness/a2_mild.yaml --dry-run
+#   uv run gasp-sim experiment examples/experiments/robustness/a2_mild.yaml
+#   uv run gasp-sim analyze results/robustness_a2_mild-YYYYMMDD-HHMMSS \
+#       --settings examples/experiments/compositions/analysis/a2_introverts_colleagues.yaml
+
+name: robustness_a2_mild
+base: ../compositions/frames/frame_p.yaml
+seeds: {first: 10001, count: 1000}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp: {}                 # the frame as it is
+
+grid:
+  colleagues:
+    labels: [introverted colleagues, neutral colleagues, extraverted colleagues]
+    set:
+      - personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.35, agreeableness: 0.5, neuroticism: 0.5}   # 0-3: introverts
+            - {extraversion: 0.35, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.35, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.35, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.35, agreeableness: 0.5, neuroticism: 0.5}   # 4-7: introverted
+            - {extraversion: 0.35, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.35, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.35, agreeableness: 0.5, neuroticism: 0.5}
+      - personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.35, agreeableness: 0.5, neuroticism: 0.5}   # 0-3: introverts
+            - {extraversion: 0.35, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.35, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.35, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # 4-7: neutral
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+      - personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.35, agreeableness: 0.5, neuroticism: 0.5}   # 0-3: introverts
+            - {extraversion: 0.35, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.35, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.35, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.65, agreeableness: 0.5, neuroticism: 0.5}   # 4-7: extraverted
+            - {extraversion: 0.65, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.65, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.65, agreeableness: 0.5, neuroticism: 0.5}
+
+recording: {window_hours: 0.5}
+analysis:
+  baseline: control
+  warmup_hours: 0
+  decline_start_hours: 2
+  reference_cell: {colleagues: neutral colleagues}
