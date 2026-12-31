@@ -3,8 +3,9 @@
 These experiment files study three things on which the conclusions of the study of
 compositions depend: the size of the team, the threshold of the dog and the distribution of
 psychological safety. The plan, with its hypotheses and criteria written before any run, is
-`docs/explorations/size-threshold-safety-study-plan.md`. Results will be results of the
-model under its assumptions, not empirical findings.
+`docs/explorations/size-threshold-safety-study-plan.md`; the results are in
+`docs/explorations/size-threshold-safety-study-results.md`. They are results of the model
+under its assumptions, not empirical findings.
 
 **What the study does not ask:** whether the proxy helps. In this model a positive gain is
 set by construction (members react to the sad dog by assumption). The study asks how the
@@ -24,7 +25,9 @@ size of this assumed effect varies.
 | `t_climate_weight_4.yaml` | T, robustness (secondary) | as T, weight of the climate 4 | control, GASP at 0.5 | 12 000 |
 | `r_reinforcement.yaml` | R, exploratory | introverts and their colleagues; one cell without the link from extraversion to the reward | control, GASP, two weights of the reward | 16 000 |
 
-74 000 runs in all, about 90 minutes on two processes at the pace of the robustness study.
+74 000 runs in all, about 80 minutes on two processes. Gathering the tables of
+`t_size_threshold.yaml` did not fit in 8 GB of memory: if the command stops there, its runs
+are kept, and `--resume <directory>` finishes the experiment on a computer with more memory.
 
 `expectations.py` computes the sizes expected in the plan from the formulas of the model,
 without the simulator (about two minutes):

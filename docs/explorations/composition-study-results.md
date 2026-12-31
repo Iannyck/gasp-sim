@@ -15,6 +15,10 @@
   positive gain is set by construction (sections 0, 7 and 8), and the size of the gain and
   of the reduction of the Gini are values of frame P, not stable properties of the model.
   No number of this report changed.
+- **Revised:** 2026-12-31, after the study of size, threshold and safety
+  (`size-threshold-safety-study-results.md`): the answer to Q1 holds for teams of 8 and of
+  12, with a reservation for teams of 4; the targeting of quiet teams depends on the
+  threshold. No number of this report changed.
 - **Related:** ADR-0020 (Big Five), ADR-0022 (fear of isolation), ADR-0023 (paired runs),
   ADR-0024 (analysis), ADR-0026 (members, reference cell), ADR-0027 (groups of members,
   settings after the runs), ADR-0028 (gain and composition); the report of the
@@ -28,7 +32,7 @@ eight.
 
 | Question | Answer in this model | Set by construction or emergent |
 |---|---|---|
-| Q1. Does a very anxious member silence the team? | No: the anxious member speaks much less (−0.065 of speech per consultation), the seven others hardly less (−0.003); the proxy does not change this | The member's own silence: construction. The others' near indifference: emergent, governed by how the climate is perceived |
+| Q1. Does a very anxious member silence the team? | No: the anxious member speaks much less (−0.065 of speech per consultation), the seven others hardly less (−0.003); the proxy does not change this. Obtained with teams of eight; in a team of 4 the effect on the others is about twice as large (section 8) | The member's own silence: construction. The others' near indifference: emergent, governed by how the climate is perceived |
 | Q2. Do extraverts draw introverts into speaking? Does the proxy help introverts most? | A little (+0.010, a tenth of the direct gap between them in frame P; from a twentieth to a fifth when the weight of the climate changes); the proxy does not help introverts more on the absolute scale | Emergent (through the climate); the equal rise in log-odds is construction |
 | Q3. At an equal mean, does the spread of a trait matter? | Hardly: every difference of level and gain below 0.006 | Emergent, under independent traits and linear links |
 | Q4. Does the proxy reduce the inequality of speech? | Yes, by 11 % to 14 % of the Gini coefficient in frame P (6 % to 31 % when the weights of the climate and of the courage change), about as much in every composition | Mostly construction (logistic function, equal rise in log-odds) |
@@ -362,13 +366,15 @@ What follows reads the results; claims marked "probable" are not measured by thi
   changes slowly (inertia 16 h) and passes through a logistic function. In this model the
   spiral of silence is a matter of the team's average, not of contagion from one person. A
   perception in which a single silence stands out (the last message, a visible minority)
-  could give another answer to Q1; this is the main limit of that answer.
+  could give another answer to Q1; this is the main limit of that answer. The dilution also
+  depends on the size of the team: with 4 members, one silence weighs a third of what each
+  member perceives.
 - **The proxy targets quiet teams by itself.** With a trigger at a participation of 0.5,
   the dog is sad more often in teams that participate less: teams with an anxious member,
   introverted members or low psychological safety. Probable: this is why the unchanged
   members of A1 gain slightly more beside an anxious colleague, and why, in plan C and B2,
   what raises the level of the control lowers the gain. The property depends on the
-  threshold, an assumption.
+  threshold, an assumption: it holds at 0.25 and 0.5, and almost disappears at 0.75.
 - **The proxy narrows the gaps of speech** by raising everyone's log-odds by the same
   amount, which raises the speech of those who speak little more, relatively. It does not
   aim at them.
@@ -395,13 +401,17 @@ What follows reads the results; claims marked "probable" are not measured by thi
   of the colleagues on the introverts (Q2) goes from a twentieth to a fifth of the direct
   gap as the weight of the climate goes from 1 to 4. The answer to Q1, the targeting of
   quiet teams and the order between compositions hold over the range tested.
+- **On the size of the team, for Q1** (study of size, threshold and safety): the effect of
+  an anxious member on the others is −0.0070 with 4 members, −0.0032 with 8 and −0.0022 with
+  12. It stays negligible with 4 members in frame P, but becomes notable (−0.0141) with a
+  weight of the climate of 4. "One member hardly reaches the others" therefore does not
+  extend to small teams without reservation.
 - **On the links from traits to parameters:** linear, independent traits, values chosen by
   the plan (N 0.9, E 0.2 and 0.8), without empirical coefficients. The candidate references
   for these links are not yet checked by the researcher and are not cited here.
 - **On what the model leaves out:** tasks and help requests (step 6.5; an anxious member
   who does not ask for help could cost the team more than their silence); distraction and
-  pretext (step 6.6); habituation to the dog; consultations at the same time for everyone;
-  teams of eight only.
+  pretext (step 6.6); habituation to the dog; consultations at the same time for everyone.
 - **Not comparable with the article:** the gain of the proxy here (+0.06) is far from the
   +0.35 of the article.
 
