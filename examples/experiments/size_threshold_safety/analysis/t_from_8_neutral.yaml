@@ -1,0 +1,32 @@
+# Settings of the analysis of plan T (t_size_threshold.yaml) and of its two variants
+# (t_climate_weight_1.yaml, t_climate_weight_4.yaml), written BEFORE the runs, with the plan.
+# They are given with --settings because version 0.1.0, used for the runs, does not know
+# them; the outputs of gasp-sim analyze will therefore list them as changed after the runs.
+#
+# Contrast P1 at size 8 (replication of the study of compositions on new seeds) and
+# contrast P3 (does the proxy act more in quiet teams, by threshold?).
+
+reference_cell: {team: 8 neutral}
+
+# "shared": the same three people in every cell and at every size. "unchanged": every
+# colleague of the anxious member at size 8. "anxious": member 0.
+member_groups:
+  anxious: [0]
+  shared: [1, 2, 3]
+  unchanged: [1, 2, 3, 4, 5, 6, 7]
+member_contrasts: [[anxious, shared]]
+
+cell_metrics:
+  - participation
+  - participation_decline
+  - speech_gini_per_consultation
+  - alert_exposure
+  - waiting_share
+
+# In every cell, the gain of each team against its mean psychological safety. The
+# coefficient per unit of safety is the measure of the targeting of quiet teams.
+composition:
+  traits: [psychological_safety]
+  responses: [participation]
+  models:
+    safety: [psychological_safety_mean, psychological_safety_sd]

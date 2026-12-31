@@ -1,0 +1,19 @@
+# Settings of the analysis of plan R, written BEFORE the runs, with the plan of the study.
+# They are given with --settings because version 0.1.0, used for the runs, does not know
+# them; the outputs of gasp-sim analyze will therefore list them as changed after the runs.
+#
+# Exploratory: effect of the reward alone (GASP with it minus GASP without it).
+
+baseline: gasp
+reference_cell: {colleagues: neutral}
+member_groups:
+  introverts: [0, 1, 2, 3]
+  colleagues: [4, 5, 6, 7]
+member_contrasts: [[colleagues, introverts]]
+
+cell_metrics:
+  - participation
+  - participation_decline
+  - speech_gini_per_consultation
+  - alert_exposure
+  - waiting_share

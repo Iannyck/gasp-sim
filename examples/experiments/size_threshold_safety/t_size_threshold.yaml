@@ -1,0 +1,132 @@
+# Study of size, threshold and safety, plan T (main): does the silence of an anxious member
+# reach the others more in a small team? Does the gain of the proxy change with the size of
+# the team? Does the proxy still act more in quiet teams when its threshold changes? That
+# the gain is positive is set by construction (members react to the dog by assumption): the
+# study asks how its size varies, not whether the proxy helps.
+#
+# Grid: size of the team (4, 8, 12) and composition (neutral, or member 0 anxious), on one
+# axis, because the personality "listed" needs exactly one profile per member. Every trait
+# not named is 0.5; neuroticism 0.9 is the value of plan A1 of the study of compositions, a
+# choice of the plan, not an empirical value.
+#
+# The random draws of a member depend on the seed and on the member's number, not on the
+# size of the team: members 0 to 3 are the same people at every size (same psychological
+# safety, same initial impression, same draws). Members 1 to 3, unchanged in every cell,
+# carry the main contrast on dilution.
+#
+# Conditions: control (no proxy), then GASP with three thresholds of the dog. The threshold
+# is a condition rather than an axis because it has no effect without proxy: the control
+# runs are made once. The dog is sad when the share of members who wrote is strictly below
+# the threshold. With sizes that are multiples of 4, threshold x size is a whole number, so
+# that every case is different and the share means the same at every size:
+#
+#   members who must have written     size 4   size 8   size 12
+#   threshold 0.25                       1        2         3
+#   threshold 0.5 (frame P)              2        4         6
+#   threshold 0.75                       3        6         9
+#
+# Frame P of the study of compositions. Seeds 20001 to 21000 (new teams), paired across
+# conditions and cells. Results of the model under its assumptions, not empirical findings.
+#
+#   uv run gasp-sim experiment examples/experiments/size_threshold_safety/t_size_threshold.yaml --dry-run
+#   uv run gasp-sim experiment examples/experiments/size_threshold_safety/t_size_threshold.yaml
+#   uv run gasp-sim analyze results/size_threshold_safety_t_size_threshold-YYYYMMDD-HHMMSS \
+#       --settings examples/experiments/size_threshold_safety/analysis/<file>.yaml
+
+name: size_threshold_safety_t_size_threshold
+base: ../compositions/frames/frame_p.yaml
+seeds: {first: 20001, count: 1000}
+
+conditions:
+  control: {proxy: none}                       # no affective proxy
+  gasp_t25: {proxy.trigger.threshold: 0.25}    # sad below a quarter of the team
+  gasp_t50: {proxy.trigger.threshold: 0.5}     # sad below half of the team (frame P)
+  gasp_t75: {proxy.trigger.threshold: 0.75}    # sad below three quarters of the team
+
+grid:
+  team:
+    labels: [4 neutral, 4 one anxious, 8 neutral, 8 one anxious, 12 neutral, 12 one anxious]
+    set:
+      - team_size: 4
+        personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # member 0
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # members 1 to 3
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+      - team_size: 4
+        personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.9}   # member 0: anxious
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # members 1 to 3
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+      - team_size: 8
+        personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # member 0
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # members 1 to 7
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+      - team_size: 8
+        personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.9}   # member 0: anxious
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # members 1 to 7
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+      - team_size: 12
+        personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # member 0
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # members 1 to 11
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+      - team_size: 12
+        personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.9}   # member 0: anxious
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # members 1 to 11
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+
+# One window per cycle of 30 minutes; no warm-up (metrics of the team and of the members
+# cover the same period); decline from the first two hours, read against a reference cell
+# (ADR-0026). The other settings of the analysis, written before the runs, are in analysis/:
+# version 0.1.0, used for the runs, does not know them (ADR-0027, ADR-0028).
+recording: {window_hours: 0.5}
+analysis:
+  baseline: control
+  warmup_hours: 0
+  decline_start_hours: 2
+  reference_cell: {team: 8 neutral}

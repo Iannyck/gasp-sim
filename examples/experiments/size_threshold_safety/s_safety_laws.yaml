@@ -1,0 +1,60 @@
+# Study of size, threshold and safety, plan S (main): is the gain of the proxy larger in
+# teams with a low psychological safety? At an equal mean, does the spread of safety change
+# the gain? That the gain is positive is set by construction (members react to the dog by
+# assumption): the study asks how its size varies, not whether the proxy helps.
+#
+# Five uniform distributions of the psychological safety. U[0, 1] is that of the article;
+# the four others are choices of the plan, not empirical values:
+#
+#   cell           bounds          mean   standard deviation
+#   same           0.5  to 0.5     0.5    0
+#   moderate       0.25 to 0.75    0.5    0.144
+#   article        0    to 1       0.5    0.289
+#   low mean       0.05 to 0.55    0.3    0.144
+#   high mean      0.45 to 0.95    0.7    0.144
+#
+# Why uniform rather than beta: a uniform distribution uses one draw u per member, and
+# safety = low + (high - low) u. Every member keeps the same rank in every cell: only the
+# scale or the position changes. With beta distributions the members would be drawn anew,
+# and the pairing across cells would lose precision. The shape of the distribution is
+# therefore not explored here.
+#
+# Traits drawn as in frame P (Big Five, the same members' traits in every cell), so that the
+# results relate to plan C of the study of compositions; 8 members, threshold 0.5.
+#
+# Seeds 20001 to 21000, paired across conditions and cells. Results of the model under its
+# assumptions, not empirical findings.
+#
+#   uv run gasp-sim experiment examples/experiments/size_threshold_safety/s_safety_laws.yaml --dry-run
+#   uv run gasp-sim experiment examples/experiments/size_threshold_safety/s_safety_laws.yaml
+#   uv run gasp-sim analyze results/size_threshold_safety_s_safety_laws-YYYYMMDD-HHMMSS \
+#       --settings examples/experiments/size_threshold_safety/analysis/<file>.yaml
+
+name: size_threshold_safety_s_safety_laws
+base: ../compositions/frames/frame_p.yaml
+seeds: {first: 20001, count: 1000}
+
+conditions:
+  control: {proxy: none}   # no affective proxy
+  gasp: {}                 # the frame as it is
+
+grid:
+  safety:
+    labels: [same, moderate, article, low mean, high mean]
+    set:
+      - psychological_safety: {type: uniform, low: 0.5, high: 0.5}
+      - psychological_safety: {type: uniform, low: 0.25, high: 0.75}
+      - psychological_safety: {type: uniform, low: 0.0, high: 1.0}
+      - psychological_safety: {type: uniform, low: 0.05, high: 0.55}
+      - psychological_safety: {type: uniform, low: 0.45, high: 0.95}
+
+# One window per cycle of 30 minutes; no warm-up (metrics of the team and of the members
+# cover the same period); decline from the first two hours, read against a reference cell
+# (ADR-0026). The other settings of the analysis, written before the runs, are in analysis/:
+# version 0.1.0, used for the runs, does not know them (ADR-0027, ADR-0028).
+recording: {window_hours: 0.5}
+analysis:
+  baseline: control
+  warmup_hours: 0
+  decline_start_hours: 2
+  reference_cell: {safety: moderate}
