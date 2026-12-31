@@ -65,6 +65,9 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (exploratory); with the settings of the analyses, a script that computes the sizes
   expected from the formulas of the model without the simulator, a README and a test of the
   files. No setting of the simulator is changed.
+- The report of the results of the study of size, threshold and safety:
+  `docs/explorations/size-threshold-safety-study-results.md` (74 000 runs with version
+  0.1.0; tables only, with the commands that give the figures).
 - `MemberSummaries.proportions` (columns compared that are shares), `Ratio(...,
   empty="no_value")` (an empty cell gives no value rather than 0),
   `ModelDefinition.single_value_metrics()` and `ExperimentAnalysis.settings_file`
@@ -91,6 +94,9 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   study: a positive gain of the proxy is set by construction (members react to the dog by
   assumption), and the size of the gain and of the reduction of the Gini are values of
   frame P; no number changes.
+- The same report is revised after the study of size, threshold and safety: an anxious
+  member hardly reaches the others in teams of 8 and 12, with a reservation for teams of 4,
+  and the targeting of quiet teams depends on the threshold of the dog; no number changes.
 - Analyses of GASP have rows for the two metrics of the exposure to the proxy in
   `condition_means.csv`, `paired_differences.csv` and `run_values.csv`; the other rows are
   unchanged. A metric without any pair in a cell (no value in the baseline) is left out of
