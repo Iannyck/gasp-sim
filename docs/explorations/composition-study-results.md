@@ -11,6 +11,10 @@
 - **Versions:** runs with version 0.1.0 (tag `v0.1.0`; the model has not changed since);
   analyses with version 0.1.0 (P2, P5, checks), step 7d (`47c9607`; P1, P3, P4, P6, the
   exposure to the proxy) and step 7e (`4d35d37`; plan C)
+- **Revised:** 2026-12-30, after the robustness study (`robustness-study-results.md`): a
+  positive gain is set by construction (sections 0, 7 and 8), and the size of the gain and
+  of the reduction of the Gini are values of frame P, not stable properties of the model.
+  No number of this report changed.
 - **Related:** ADR-0020 (Big Five), ADR-0022 (fear of isolation), ADR-0023 (paired runs),
   ADR-0024 (analysis), ADR-0026 (members, reference cell), ADR-0027 (groups of members,
   settings after the runs), ADR-0028 (gain and composition); the report of the
@@ -25,15 +29,20 @@ eight.
 | Question | Answer in this model | Set by construction or emergent |
 |---|---|---|
 | Q1. Does a very anxious member silence the team? | No: the anxious member speaks much less (−0.065 of speech per consultation), the seven others hardly less (−0.003); the proxy does not change this | The member's own silence: construction. The others' near indifference: emergent, governed by how the climate is perceived |
-| Q2. Do extraverts draw introverts into speaking? Does the proxy help introverts most? | A little (+0.010, a tenth of the direct gap between them); the proxy does not help introverts more on the absolute scale | Emergent (through the climate); the equal rise in log-odds is construction |
+| Q2. Do extraverts draw introverts into speaking? Does the proxy help introverts most? | A little (+0.010, a tenth of the direct gap between them in frame P; from a twentieth to a fifth when the weight of the climate changes); the proxy does not help introverts more on the absolute scale | Emergent (through the climate); the equal rise in log-odds is construction |
 | Q3. At an equal mean, does the spread of a trait matter? | Hardly: every difference of level and gain below 0.006 | Emergent, under independent traits and linear links |
-| Q4. Does the proxy reduce the inequality of speech? | Yes, by 11 % to 14 % of the Gini coefficient, about as much in every composition | Mostly construction (logistic function, equal rise in log-odds) |
+| Q4. Does the proxy reduce the inequality of speech? | Yes, by 11 % to 14 % of the Gini coefficient in frame P (6 % to 31 % when the weights of the climate and of the courage change), about as much in every composition | Mostly construction (logistic function, equal rise in log-odds) |
 | Plan C (teams drawn) | After agreeableness (construction), what sets the level of the control (psychological safety, extraversion, neuroticism) also sets the gain; spread and extreme members do not | Partly emergent: the proxy, triggered by low participation, acts more often in quiet teams |
 
-Every composition gains from the proxy (gain positive for 100 % of the paired teams in every
-cell). Apart from agreeableness, whose effect is set by construction, the differences of
-gain between compositions are at most 0.0065, about a tenth of the gain itself (about
-0.06).
+In this model, where members react to the sad dog by assumption, the gain of the proxy
+stays positive in every composition (100 % of the paired teams in every cell). This is set
+by construction: with a weight of the courage of 0 the two conditions give identical runs,
+and the model holds no mechanism that could work against the proxy (distraction,
+habituation, rejection of the device). It does not show that a real proxy has an effect.
+Apart from agreeableness, whose effect is also set by construction, the differences of gain
+between compositions are at most 0.0065, about a tenth of the gain itself. The gain itself
+(about 0.06 in frame P) is not a stable property of the model: it goes from about 0.03 to
+0.15 when the weights of the climate and of the courage change (`robustness-study-results.md`).
 
 ## 1. Protocol
 
@@ -339,6 +348,7 @@ What follows reads the results; claims marked "probable" are not measured by thi
 
 | Result | Set by construction or emergent |
 |---|---|
+| The gain is positive in every composition | Construction (members react to the sad dog by assumption; nothing in the model works against the proxy) |
 | Agreeable teams gain more | Construction (agreeableness gives the sensitivity to the alert) |
 | An anxious member speaks less; introverts speak less than extraverts | Construction (neuroticism gives the fear of isolation, extraversion the propensity to speak) |
 | Who gains most depends on the form of courage (O2) | Construction |
@@ -368,14 +378,23 @@ What follows reads the results; claims marked "probable" are not measured by thi
   the article, independently of the traits.
 - **The limitation of the article, revisited.** When members react differently to the
   proxy according to their personality, the size of the gain changes from team to team,
-  but not its direction: every composition gains. Apart from agreeableness (construction),
-  the differences between compositions are at most about a tenth of the gain.
+  but not its direction: in this model, where members react to the dog by assumption, the
+  gain stays positive in every composition, which is set by construction. Apart from
+  agreeableness (construction), the differences between compositions are at most about a
+  tenth of the gain. The robustness study adds that the size of the gain itself depends
+  strongly on two weights without an empirical basis.
 
 ## 8. What the conclusions depend on
 
 - **Strongly:** the rule of perception of the climate (individual memory of the others'
   participation, inertia 16 h), for Q1 and Q2; the trigger of the dog and its threshold,
   for the targeting of quiet teams; the form of courage, for who gains most (O2).
+- **On two weights without an empirical basis** (robustness study): the weight of the
+  climate and the weight of the courage set the size of the gain (from +0.028 to +0.154 in
+  the neutral team of A1) and of the reduction of the Gini (from −6 % to −31 %); the pull
+  of the colleagues on the introverts (Q2) goes from a twentieth to a fifth of the direct
+  gap as the weight of the climate goes from 1 to 4. The answer to Q1, the targeting of
+  quiet teams and the order between compositions hold over the range tested.
 - **On the links from traits to parameters:** linear, independent traits, values chosen by
   the plan (N 0.9, E 0.2 and 0.8), without empirical coefficients. The candidate references
   for these links are not yet checked by the researcher and are not cited here.

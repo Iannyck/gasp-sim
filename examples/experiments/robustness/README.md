@@ -4,8 +4,9 @@ These experiment files run plans A1 (an anxious member) and A2 (introverts and t
 colleagues) of the study of compositions again, with **one setting of frame P changed at a
 time**, to learn which conclusions of that study hold under other modelling assumptions.
 The plan, with its expectations and the criteria that make a conclusion hold or fall,
-written before any run, is `docs/explorations/robustness-study-plan.md`. Results will be
-results of the model under its assumptions, not empirical findings.
+written before any run, is `docs/explorations/robustness-study-plan.md`; the results are
+in `docs/explorations/robustness-study-results.md`. They are results of the model under its
+assumptions, not empirical findings.
 
 **Run them with version 0.1.0 or later** (the model has not changed since). Every file uses
 `../compositions/frames/frame_p.yaml` as its base: keep the two folders side by side.

@@ -54,6 +54,9 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (perception of the climate, weight of the climate, weight of the courage) or other values
   of the compositions, with a README and a test of the files. No setting of the simulator
   is changed.
+- The report of the results of the robustness study of compositions:
+  `docs/explorations/robustness-study-results.md` (84 000 runs with version 0.1.0; tables
+  only, with the commands that give the figures).
 - `MemberSummaries.proportions` (columns compared that are shares), `Ratio(...,
   empty="no_value")` (an empty cell gives no value rather than 0),
   `ModelDefinition.single_value_metrics()` and `ExperimentAnalysis.settings_file`
@@ -76,6 +79,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The report of the results of the study of compositions is revised after the robustness
+  study: a positive gain of the proxy is set by construction (members react to the dog by
+  assumption), and the size of the gain and of the reduction of the Gini are values of
+  frame P; no number changes.
 - Analyses of GASP have rows for the two metrics of the exposure to the proxy in
   `condition_means.csv`, `paired_differences.csv` and `run_values.csv`; the other rows are
   unchanged. A metric without any pair in a cell (no value in the baseline) is left out of
