@@ -1,0 +1,96 @@
+# Study of size, threshold and safety, plan R (exploratory): when the happy dog rewards those
+# who wrote, does the reward favour the members who already speak, and does it increase the
+# inequality of speech instead of reducing it?
+#
+# Teams of plan A2 of the study of compositions: members 0 to 3 are introverts
+# (extraversion 0.2) in every cell; their colleagues, members 4 to 7, are introverted (0.2),
+# neutral (0.5) or extraverted (0.8).
+#
+# Extraversion gives the sensitivity to the reward (a link of the model, a modelling
+# assumption): that extraverts gain more from it is partly set by construction. The last
+# cell removes this link (range 0.5 to 0.5: every member has a sensitivity of 0.5): what
+# remains comes from who writes, not from who is sensitive.
+#
+# Weights of the reinforcement: no empirical basis, and not explored before (nothing in the
+# sensitivity analyses). Benchmark: with a sensitivity of 0.5, one reward moves the
+# impression of an author as much as about 1.2 cycles (weight 0.05) or 4.7 cycles (weight
+# 0.2) in which everybody else would have written (inertia 16 h: 2.1 % per cycle).
+#
+# Seeds 20001 to 21000, paired across conditions and cells. Results of the model under its
+# assumptions, not empirical findings.
+#
+#   uv run gasp-sim experiment examples/experiments/size_threshold_safety/r_reinforcement.yaml --dry-run
+#   uv run gasp-sim experiment examples/experiments/size_threshold_safety/r_reinforcement.yaml
+#   uv run gasp-sim analyze results/size_threshold_safety_r_reinforcement-YYYYMMDD-HHMMSS \
+#       --settings examples/experiments/size_threshold_safety/analysis/<file>.yaml
+
+name: size_threshold_safety_r_reinforcement
+base: ../compositions/frames/frame_p.yaml
+seeds: {first: 20001, count: 1000}
+
+conditions:
+  control: {proxy: none}                                                 # no affective proxy
+  gasp: {}                                                               # no reinforcement
+  gasp_r05: {reactions.reinforcement: {type: climate, weight: 0.05}}    # weak reward
+  gasp_r20: {reactions.reinforcement: {type: climate, weight: 0.2}}     # strong reward
+
+grid:
+  colleagues:
+    labels: [introverted, neutral, extraverted, "extraverted, equal reward sensitivity"]
+    set:
+      - personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}   # members 0 to 3: introverts
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}   # members 4 to 7: colleagues
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+      - personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}   # members 0 to 3: introverts
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}   # members 4 to 7: colleagues
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.5, agreeableness: 0.5, neuroticism: 0.5}
+      - personality:
+          type: listed
+          profiles:
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}   # members 0 to 3: introverts
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.8, agreeableness: 0.5, neuroticism: 0.5}   # members 4 to 7: colleagues
+            - {extraversion: 0.8, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.8, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.8, agreeableness: 0.5, neuroticism: 0.5}
+      - personality:
+          type: listed
+          reward_sensitivity: {low: 0.5, high: 0.5}   # no link with extraversion
+          profiles:
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}   # members 0 to 3: introverts
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.2, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.8, agreeableness: 0.5, neuroticism: 0.5}   # members 4 to 7: colleagues
+            - {extraversion: 0.8, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.8, agreeableness: 0.5, neuroticism: 0.5}
+            - {extraversion: 0.8, agreeableness: 0.5, neuroticism: 0.5}
+
+# One window per cycle of 30 minutes; no warm-up (metrics of the team and of the members
+# cover the same period); decline from the first two hours, read against a reference cell
+# (ADR-0026). The other settings of the analysis, written before the runs, are in analysis/:
+# version 0.1.0, used for the runs, does not know them (ADR-0027, ADR-0028).
+recording: {window_hours: 0.5}
+analysis:
+  baseline: control
+  warmup_hours: 0
+  decline_start_hours: 2
+  reference_cell: {colleagues: neutral}

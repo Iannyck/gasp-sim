@@ -57,6 +57,14 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The report of the results of the robustness study of compositions:
   `docs/explorations/robustness-study-results.md` (84 000 runs with version 0.1.0; tables
   only, with the commands that give the figures).
+- The plan of the study of size, threshold and safety, written before any run:
+  `docs/explorations/size-threshold-safety-study-plan.md`, and its 5 experiment files in
+  `examples/experiments/size_threshold_safety/` (74 000 runs, to be run with version
+  0.1.0): size of the team and threshold of the dog, with two weights of the climate as a
+  targeted robustness check, distribution of psychological safety, and reinforcement
+  (exploratory); with the settings of the analyses, a script that computes the sizes
+  expected from the formulas of the model without the simulator, a README and a test of the
+  files. No setting of the simulator is changed.
 - `MemberSummaries.proportions` (columns compared that are shares), `Ratio(...,
   empty="no_value")` (an empty cell gives no value rather than 0),
   `ModelDefinition.single_value_metrics()` and `ExperimentAnalysis.settings_file`

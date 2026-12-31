@@ -1,0 +1,14 @@
+# Settings of the analysis of plan S, written BEFORE the runs, with the plan of the study.
+# They are given with --settings because version 0.1.0, used for the runs, does not know
+# them; the outputs of gasp-sim analyze will therefore list them as changed after the runs.
+#
+# Secondary: each step of the mean and of the spread against the moderate cell.
+
+reference_cell: {safety: moderate}
+
+cell_metrics:
+  - participation
+  - participation_decline
+  - speech_gini_per_consultation
+  - alert_exposure
+  - waiting_share
