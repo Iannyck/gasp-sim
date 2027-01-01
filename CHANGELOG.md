@@ -9,6 +9,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Every case of the studies (722, sensitivity analyses included) is compared by the tests
+  with its configuration in version 0.1.0, and two runs with their results in that version
+  (`tests/studies`). A default that changes, or a new setting that is active by default, can
+  no longer change the meaning of a study unnoticed (ADR-0030).
 - The plan of the study of compositions (how the effect of the proxy depends on the
   personalities in the team), written before any run:
   `docs/explorations/composition-study-plan.md`, and its 8 experiment files in
@@ -90,6 +94,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The READMEs of the studies and of the sensitivity analyses name version 0.1.0 as their
+  reference version, and their frames P and D are described as the defaults of that version
+  (comments only, no setting changes). The tests that compared these frames with the current
+  defaults are removed (ADR-0030).
 - The report of the results of the study of compositions is revised after the robustness
   study: a positive gain of the proxy is set by construction (members react to the dog by
   assumption), and the size of the gain and of the reduction of the Gini are values of

@@ -55,6 +55,10 @@ operating system.
   imports the user-facing layers; only the figures (`gasp_sim.viz`) use matplotlib, and
   only the analysis (`gasp_sim.analysis`) uses scipy. These rules are checked by
   import-linter.
+- **Studies:** the files of a study keep the meaning they had in the version used to run
+  them. A new setting of the model is listed with its neutral value in
+  `tests/studies/records.py`, and the records of `tests/studies/data` are never updated
+  (see ADR-0030).
 - **Model documentation:** every formula or modelling assumption in the code refers to the
   matching section of the ODD model specification. A changed assumption is written in the
   specification first, then implemented.

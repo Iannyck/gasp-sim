@@ -1,0 +1,9 @@
+run_id,agent,consultations,messages,speech_per_consultation,consultations_with_alert,speech_with_alert,rewards_as_author,rewards_as_bystander
+anxious_member_fear,0,160,19,0.1125,90,0.1,9,39
+anxious_member_fear,1,160,90,0.46875,90,0.5222222222222223,36,12
+anxious_member_fear,2,160,129,0.61875,90,0.6666666666666666,41,7
+anxious_member_fear,3,160,112,0.54375,90,0.5222222222222223,34,14
+anxious_member_fear,4,160,122,0.55625,90,0.5888888888888889,39,9
+anxious_member_fear,5,160,76,0.375,90,0.3888888888888889,32,16
+anxious_member_fear,6,160,27,0.15,90,0.17777777777777778,15,33
+anxious_member_fear,7,160,108,0.53125,90,0.6,35,13

@@ -8,8 +8,12 @@ written before any run, is `docs/explorations/robustness-study-plan.md`; the res
 in `docs/explorations/robustness-study-results.md`. They are results of the model under its
 assumptions, not empirical findings.
 
-**Run them with version 0.1.0 or later** (the model has not changed since). Every file uses
-`../compositions/frames/frame_p.yaml` as its base: keep the two folders side by side.
+**The reference version of the study is 0.1.0**: its runs were made with it; use it to be
+sure of the same results. In later versions, a test checks that every case keeps the
+settings it has in version 0.1.0 (ADR-0030).
+
+Every file uses `../compositions/frames/frame_p.yaml` as its base: keep the two folders side
+by side.
 
 The seeds are those of the study of compositions (10001 to 11000): repetition *r* is the
 same team as in `compositions/a1_anxious_member.yaml` or

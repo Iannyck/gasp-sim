@@ -1,8 +1,9 @@
 """The experiment files of the sensitivity analyses (step 7c2) are valid and keep their plan.
 
 They are checked, not run: the report gives their results. The checks cover what the
-report relies on: the frames are the configurations they claim to be, and the intercepts
-written as keeping the benchmark of speech do keep it.
+report relies on: frame AI is the example with intentions with a stationary start, and the
+intercepts written as keeping the benchmark of speech do keep it. ``tests/studies``
+compares every case with its settings in version 0.1.0.
 """
 
 from __future__ import annotations
@@ -79,16 +80,9 @@ def test_each_experiment_is_valid_and_declares_its_analysis(path: Path) -> None:
     assert experiment.settings.name == f"{path.parent.name}_{path.stem}"
 
 
-@pytest.mark.parametrize(
-    ("frame", "reference"),
-    [
-        ("default_stationary", "examples/configs/default.yaml"),
-        ("article_intentions_stationary", "examples/configs/article_intentions.yaml"),
-    ],
-)
-def test_a_frame_is_its_reference_with_a_stationary_start(frame: str, reference: str) -> None:
-    framed = resolved_file(FOLDER / "frames" / f"{frame}.yaml")
-    plain = resolved_file(Path(reference))
+def test_frame_ai_is_the_example_with_intentions_with_a_stationary_start() -> None:
+    framed = resolved_file(FOLDER / "frames" / "article_intentions_stationary.yaml")
+    plain = resolved_file(Path("examples/configs/article_intentions.yaml"))
     assert framed.pop("initial_intentions") == "stationary"
     assert plain.pop("initial_intentions") == "empty"
     assert framed == plain

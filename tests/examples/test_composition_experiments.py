@@ -1,11 +1,12 @@
 """The experiment files of the study of compositions are valid and keep their plan.
 
-They are checked, not run (the runs were made with version 0.1.0). The checks cover what
-the plan of the study relies on: the frames are the configurations they claim to be, the
+They are checked, not run (the runs were made with version 0.1.0, and ``tests/studies``
+compares every case with its settings in that version). The checks cover what the plan of
+the study relies on: frame AI is the one of the sensitivity analyses with personalities, the
 teams written by hand change only the members the plan names, the populations change one
-trait at a time, the files of option O1 differ from plans A1 and A2 by their frame only,
-and the settings of the analysis given after the runs (ADR-0027) are valid and name groups
-of members that are unchanged where the plan says so.
+trait at a time, the files of option O1 differ from plans A1 and A2 by their frame only, and
+the settings of the analysis given after the runs (ADR-0027) are valid and name groups of
+members that are unchanged where the plan says so.
 """
 
 from __future__ import annotations
@@ -89,24 +90,6 @@ def test_each_experiment_is_valid_and_declares_its_analysis(path: Path) -> None:
     assert (analysis.reference_cell is None) == (path.stem == "c_random_teams")
 
 
-def test_frame_p_is_the_defaults_with_a_stationary_start_and_the_participation_trigger() -> None:
-    framed = resolved_file(FOLDER / "frames" / "frame_p.yaml")
-    plain = resolved_file(Path("examples/configs/default.yaml"))
-    assert framed.pop("initial_intentions") == "stationary"
-    assert plain.pop("initial_intentions") == "empty"
-    assert framed["proxy"].pop("trigger") == {
-        "type": "participation",
-        "threshold": 0.5,
-        "window_hours": 0.5,
-        "resume_margin": 0.0,
-    }
-    assert plain["proxy"].pop("trigger")["type"] == "silence"
-    # The example file records every table; experiments set their own recording.
-    framed.pop("recording")
-    plain.pop("recording")
-    assert framed == plain
-
-
 def test_frame_ai_is_frame_ai_of_the_sensitivity_analyses_with_personalities() -> None:
     framed = resolved_file(FOLDER / "frames" / "frame_ai.yaml")
     plain = resolved_file(
@@ -116,12 +99,6 @@ def test_frame_ai_is_frame_ai_of_the_sensitivity_analyses_with_personalities() -
     assert plain.pop("personality")["type"] == "fixed"
     assert framed["reactions"].pop("courage") == {"type": "climate", "weight": 0.4}
     assert plain["reactions"].pop("courage") == {"type": "climate", "weight": 0.2}
-    assert framed == plain
-
-
-def test_the_frames_of_plans_b_and_c_are_the_default_personality() -> None:
-    framed = resolved_file(FOLDER / "frames" / "frame_p.yaml")["personality"]
-    plain = resolved_file(Path("examples/configs/default.yaml"))["personality"]
     assert framed == plain
 
 

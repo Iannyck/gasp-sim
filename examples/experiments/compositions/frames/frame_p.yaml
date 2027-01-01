@@ -1,5 +1,5 @@
-# Frame P of the study of compositions: the defaults of the simulator (as in
-# examples/configs/default.yaml), with two changes:
+# Frame P of the study of compositions: the defaults of version 0.1.0 of the simulator
+# (examples/configs/default.yaml in that version), with two changes:
 #
 # - members start from the stationary state of their intentions (ADR-0025): with an empty
 #   start, nobody has anything to say at the first consultation and the decline of
