@@ -1167,36 +1167,46 @@ def _write_runs(
 def _write_summaries(
     directory: Path, runs: Path, definition: ModelDefinition[Any], outcomes: Sequence[RunOutcome]
 ) -> None:
-    """Concatenate the summaries of the completed runs, in the order of the plan."""
+    """Concatenate the summaries of the completed runs, in the order of the plan.
+
+    One run is read at a time and written before the next one is read: the rows of all the
+    runs are never in memory together. A summary that no run has gives no file.
+    """
     for summary in definition.summaries:
-        header: list[str] | None = None
-        rows: list[list[str]] = []
-        for outcome in outcomes:
-            if outcome.status != "completed":
-                continue
-            table = _read_csv(runs / outcome.run.run_id / "summary" / f"{summary.name}.csv")
-            if not table:
-                continue
-            if header is None:
-                header = table[0]
-            rows += table[1:]
-        if header is not None:
-            _write_csv(directory / f"{summary.name}.csv", header, rows)
+        tables = _tables(runs, summary.name, outcomes)
+        first = next(tables, None)
+        if first is None:
+            continue
+        header, *rows = first
+        later = itertools.chain.from_iterable(table[1:] for table in tables)
+        _write_csv(directory / f"{summary.name}.csv", header, itertools.chain(rows, later))
+
+
+def _tables(runs: Path, summary: str, outcomes: Iterable[RunOutcome]) -> Iterator[list[list[str]]]:
+    """Read a summary of the completed runs one run at a time, skipping runs without it."""
+    for outcome in outcomes:
+        if outcome.status != "completed":
+            continue
+        table = _read_csv(runs / outcome.run.run_id / "summary" / f"{summary}.csv")
+        if table:
+            yield table
 
 
 def _write_csv(path: Path, header: Sequence[str], rows: Iterable[Sequence[str]]) -> None:
-    """Write a CSV file in the format of the run files, replacing ``path`` atomically."""
-    stream = io.StringIO()
-    writer = csv.writer(stream, lineterminator="\n")
-    writer.writerow(header)
-    writer.writerows(rows)
+    """Write a CSV file in the format of the run files, replacing ``path`` atomically.
+
+    Rows are written as they come, never gathered: ``rows`` can be a generator over more
+    rows than memory holds.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as file:
-            file.write(stream.getvalue())
+            writer = csv.writer(file, lineterminator="\n")
+            writer.writerow(header)
+            writer.writerows(rows)
         os.replace(temporary, path)
-    except BaseException:  # pragma: no cover - only when the disk fails
+    except BaseException:
         Path(temporary).unlink(missing_ok=True)
         raise
 

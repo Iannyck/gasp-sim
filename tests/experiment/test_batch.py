@@ -2,6 +2,8 @@
 
 import csv
 import json
+import tracemalloc
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -356,6 +358,7 @@ def test_an_experiment_is_resumed(tmp_path: Path) -> None:
     first = run_experiment(TOY, experiment, tmp_path / "out", jobs=1)
     runs = first.path / "runs"
     before = (first.path / "runs.csv").read_bytes()
+    summaries = {path.name: path.read_bytes() for path in (first.path / "summary").iterdir()}
     # One run was still running, another left an unreadable manifest, a third a list.
     for run_id, text in (
         ("low-c00-r000-seed3", '{"status": "running"}'),
@@ -370,6 +373,9 @@ def test_an_experiment_is_resumed(tmp_path: Path) -> None:
     assert second.path == first.path and second.previous == 1 and second.failed == 0
     assert [outcome.previous for outcome in seen] == [True, False, False, False]
     assert (first.path / "runs.csv").read_bytes() == before
+    assert {
+        path.name: path.read_bytes() for path in (first.path / "summary").iterdir()
+    } == summaries
     aside = sorted(path.name for path in (runs / "_incomplete").iterdir())
     assert aside == ["high-c00-r000-seed3-1", "low-c00-r000-seed3-1", "low-c00-r001-seed5-1"]
     # Interrupted again: the directory moved aside gets the next number.
@@ -392,6 +398,68 @@ def test_a_completed_run_without_summaries_is_kept_with_empty_values(tmp_path: P
     assert [row["run_id"] for row in rows(first.path / "summary" / "run.csv")] == [
         "base-c00-r001-seed2"
     ]
+
+
+def outcome(number: int, status: str = "completed") -> RunOutcome:
+    run = PlannedRun(f"r{number}", 0, "base", number, number)
+    return RunOutcome(run, status, None, ())  # type: ignore[arg-type]
+
+
+def record(runs: Path, number: int, name: str, text: str) -> None:
+    directory = runs / f"r{number}" / "summary"
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / f"{name}.csv").write_text(text, encoding="utf-8", newline="")
+
+
+def test_summaries_are_the_files_of_the_runs_one_after_the_other(tmp_path: Path) -> None:
+    runs, directory = tmp_path / "runs", tmp_path / "summary"
+    # Quotes, commas, line breaks, accents, empty values and tables of any length, in the
+    # order of the plan and not of the identifiers.
+    record(runs, 2, "run", 'run_id,text\nr2,"a, ""b"""\nr2,"two\nlines"\n')
+    record(runs, 0, "run", "run_id,text\n")  # a header without rows
+    record(runs, 1, "run", "run_id,text\nr1,\u00e9t\u00e9\nr1,\n")
+    record(runs, 3, "run", "")  # an empty file
+    record(runs, 4, "run", "run_id,text\nr4,failed\n")
+    record(runs, 5, "run", "run_id,text\nr5,last\n")
+    outcomes = [outcome(3), outcome(2), outcome(0), outcome(4, "failed"), outcome(1), outcome(5)]
+    batch._write_summaries(directory, runs, TOY, outcomes)
+    assert (directory / "run.csv").read_bytes().decode() == (
+        'run_id,text\nr2,"a, ""b"""\nr2,"two\nlines"\nr1,\u00e9t\u00e9\nr1,\nr5,last\n'
+    )
+    # A summary that no run has gives no file, and nothing temporary is left.
+    assert [path.name for path in directory.iterdir()] == ["run.csv"]
+
+
+def test_summaries_are_never_gathered_in_memory(tmp_path: Path) -> None:
+    # 200 runs of 1000 rows: gathered, the rows take about 200 MB; one run at a time, less
+    # than 3 MB. The limit is far from both.
+    runs, directory = tmp_path / "runs", tmp_path / "summary"
+    line = ",".join(f"0.{number:06d}" for number in range(10))
+    header = ",".join(f"c{number}" for number in range(10))
+    for number in range(200):
+        record(runs, number, "windows", f"{header}\n" + f"{line}\n" * 1000)
+    outcomes = [outcome(number) for number in range(200)]
+    tracemalloc.start()
+    try:
+        batch._write_summaries(directory, runs, TOY, outcomes)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert (directory / "windows.csv").stat().st_size == len(header) + 1 + 200_000 * (len(line) + 1)
+    assert peak < 10_000_000
+
+
+def test_a_table_that_cannot_be_written_leaves_the_previous_one(tmp_path: Path) -> None:
+    def broken() -> Iterator[list[str]]:
+        yield ["1"]
+        raise OSError("disk full")
+
+    path = tmp_path / "run.csv"
+    batch._write_csv(path, ["a"], [["0"]])
+    with pytest.raises(OSError, match="disk full"):
+        batch._write_csv(path, ["a"], broken())
+    assert path.read_bytes() == b"a\n0\n"
+    assert list(tmp_path.iterdir()) == [path]
 
 
 @pytest.mark.parametrize("missing", ["experiment.yaml", "base.yaml"])

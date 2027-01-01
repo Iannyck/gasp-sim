@@ -107,6 +107,14 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - README, analysis: a paragraph split in two, and how to compare two analyses of the same
   runs on different computers (a relative tolerance, the last digits can differ).
 
+### Fixed
+
+- `gasp-sim experiment` no longer keeps the summaries of every run in memory when it
+  gathers them at the end: one run is read and written at a time, so the memory taken by
+  this step does not grow with the number of rows. An experiment of 24 000 runs with
+  windows of 30 minutes had been stopped for lack of memory at that point on a computer
+  with 8 GB, once its runs were completed. The files are the same, byte for byte.
+
 ## [0.1.0] - 2026-12-13
 
 First test version, published on GitHub for colleagues to try (not on PyPI). It runs the
