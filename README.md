@@ -6,14 +6,15 @@ Python agent-based simulator testing whether a gamified affective social proxy (
 virtual pet) can break the spiral of silence in remote Agile teams. Configurable without
 coding, extensible by developers.
 
-> **Status: alpha, version 0.1.0 (a test version).** The GASP model runs with the
+> **Status: alpha, version 0.1.1 (a test version).** The GASP model runs with the
 > affective proxy GASP and in its control condition (team, climate, typed messages and
 > what members have to say, decisions to speak, the dog, the reactions of the members and
 > their Big Five personalities, the social risk of messages), from a configuration file
 > and the `gasp-sim` command, one run at a time or as experiments of paired runs, analysed
-> with paired differences, intervals, figures, comparisons across cells and the results
-> of every member. Simulated tasks and an interface for researchers who do not code are
-> not there yet. The parameters of the model are assumptions, not calibrated on data: its
+> with paired differences, intervals, figures, comparisons across cells, the results of
+> every member or group of members, and the composition of the teams. Its model is that of
+> version 0.1.0. Simulated tasks and an interface for researchers who do not code are not
+> there yet. The parameters of the model are assumptions, not calibrated on data: its
 > results are exploratory.
 
 ## Background
@@ -29,7 +30,7 @@ structural decision is recorded as an Architecture Decision Record in [`docs/adr
 No programming is needed. The simulator runs on Linux, macOS and Windows.
 
 1. **Download a release.** On the [Releases page](https://github.com/Iannyck/gasp-sim/releases),
-   take the latest version (0.1.0) and download the archive *Source code (zip)*; unzip it.
+   take the latest version (0.1.1) and download the archive *Source code (zip)*; unzip it.
 2. **Install uv**, the tool that installs the simulator and the Python it needs, by
    following [its installation page](https://docs.astral.sh/uv/getting-started/installation/)
    (one command to paste in a terminal).
@@ -400,7 +401,7 @@ the model are welcome.
 ## Citation
 
 The citation metadata is in [CITATION.cff](CITATION.cff) (on GitHub: "Cite this
-repository"). Cite the version you used: each release has a tag (`v0.1.0`) that names one
+repository"). Cite the version you used: each release has a tag (`v0.1.1`) that names one
 commit and never moves, and the manifest of every run records the version of the
 simulator. In BibTeX, the software:
 
@@ -408,9 +409,9 @@ simulator. In BibTeX, the software:
 @software{gasp_sim,
   author  = {{Capybaravy}},
   title   = {gasp-sim},
-  version = {0.1.0},
-  year    = {2026},
-  url     = {https://github.com/Iannyck/gasp-sim/releases/tag/v0.1.0},
+  version = {0.1.1},
+  year    = {2027},
+  url     = {https://github.com/Iannyck/gasp-sim/releases/tag/v0.1.1},
   note    = {Agent-based simulator of a gamified affective social proxy against the
              spiral of silence},
 }

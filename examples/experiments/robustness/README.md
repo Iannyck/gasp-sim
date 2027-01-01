@@ -8,8 +8,9 @@ written before any run, is `docs/explorations/robustness-study-plan.md`; the res
 in `docs/explorations/robustness-study-results.md`. They are results of the model under its
 assumptions, not empirical findings.
 
-**The reference version of the study is 0.1.0**: its runs were made with it; use it to be
-sure of the same results. In later versions, a test checks that every case keeps the
+**The reference version of the study is 0.1.0**: its runs were made with it. To be sure of
+the same results, use it or version 0.1.1, which has the same model and needs much less
+memory for large experiments. In later versions, a test checks that every case keeps the
 settings it has in version 0.1.0 (ADR-0030).
 
 Every file uses `../compositions/frames/frame_p.yaml` as its base: keep the two folders side
@@ -51,8 +52,8 @@ In PowerShell (Windows):
     Get-ChildItem examples/experiments/robustness/*.yaml | ForEach-Object { uv run gasp-sim experiment $_.FullName }
 
 The analyses use the settings of the study of compositions, unchanged: the groups of
-members and the metrics are the same. They need `gasp-sim` with ADR-0027 (commit
-`47c9607` or later). In a shell:
+members and the metrics are the same. They need version 0.1.1 or later (ADR-0027). In a
+shell:
 
     for d in results/robustness_a1_*; do
       uv run gasp-sim analyze "$d" --settings examples/experiments/compositions/analysis/a1_anxious_member.yaml

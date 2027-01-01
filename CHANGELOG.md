@@ -7,6 +7,17 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.1] - 2027-01-01
+
+Same model as version 0.1.0: the same configuration and the same seed give the same results,
+and a study made with version 0.1.0 does not have to be run again. This version reduces the
+memory taken by large experiments and by their analysis, and adds tools to the analysis:
+groups of members, settings given after the runs, exposure to the proxy, and the gain
+related to the composition of the teams. It also holds the plans, files and reports of three
+studies made with version 0.1.0. Its number says that the model is that of 0.1.0: under
+Semantic Versioning, added functions would call for 0.2.0, a number kept for the simulated
+tasks, which will change the model.
+
 ### Added
 
 - Every case of the studies (722, sensitivity analyses included) is compared by the tests
@@ -76,7 +87,6 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   empty="no_value")` (an empty cell gives no value rather than 0),
   `ModelDefinition.single_value_metrics()` and `ExperimentAnalysis.settings_file`
   (ADR-0027).
-
 - The gain of each team related to its composition: section `composition` of the
   settings of the analysis (`traits`, `responses`, `models`). For every team (a cell and a
   repetition, the same team in every condition), six descriptors of each column of the
@@ -492,5 +502,6 @@ describe changes made during development.
   when two analyses ran in one process; the positions of the axes are now rounded and the
   files are identical again (ADR-0025).
 
-[Unreleased]: https://github.com/Iannyck/gasp-sim/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Iannyck/gasp-sim/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Iannyck/gasp-sim/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Iannyck/gasp-sim/releases/tag/v0.1.0

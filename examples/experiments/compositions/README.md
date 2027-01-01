@@ -6,11 +6,12 @@ criteria written before any run, is `docs/explorations/composition-study-plan.md
 results are in `docs/explorations/composition-study-results.md`. They are results of the
 model under its assumptions, not empirical findings.
 
-**The reference version of the study is 0.1.0**: its runs were made with it; use it to be
-sure of the same results. Earlier versions do not record the traits of the members at the
-level `summary` (`summary/agents.csv`, ADR-0026), which the reading of the results needs. In
-later versions, a test checks that every case keeps the settings it has in version 0.1.0
-(ADR-0030).
+**The reference version of the study is 0.1.0**: its runs were made with it. To be sure of
+the same results, use it or version 0.1.1, which has the same model and needs much less
+memory for large experiments. Earlier versions do not record the traits of the members at
+the level `summary` (`summary/agents.csv`, ADR-0026), which the reading of the results
+needs. In later versions, a test checks that every case keeps the settings it has in
+version 0.1.0 (ADR-0030).
 
 Every file compares the control condition (no proxy) with GASP. Seeds are paired:
 repetition *r* has the same team in every condition and every cell, so that differences
@@ -62,10 +63,8 @@ Every file, in PowerShell (Windows):
 
 The settings of the analysis given after the runs are in `analysis/`, one file per
 experiment that needs them (A1, A2, A3, B1, C and the two files of option O1). They need
-`gasp-sim` with ADR-0027 (version 0.2.0.dev0, commit `47c9607`, or later), and with
-ADR-0028 for plan C (commit `4d35d37` or later); the runs themselves are those of version
-0.1.0. In a shell, each file analyses the experiment of
-the same name:
+version 0.1.1 or later (ADR-0027, and ADR-0028 for plan C); the runs themselves can be
+those of version 0.1.0. In a shell, each file analyses the experiment of the same name:
 
     for s in examples/experiments/compositions/analysis/*.yaml; do
       uv run gasp-sim analyze results/compositions_$(basename "$s" .yaml)-* --settings "$s"

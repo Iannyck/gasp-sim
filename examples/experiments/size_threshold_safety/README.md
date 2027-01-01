@@ -11,8 +11,9 @@ under its assumptions, not empirical findings.
 set by construction (members react to the sad dog by assumption). The study asks how the
 size of this assumed effect varies.
 
-**The reference version of the study is 0.1.0**: its runs were made with it; use it to be
-sure of the same results. In later versions, a test checks that every case keeps the
+**The reference version of the study is 0.1.0**: its runs were made with it. To be sure of
+the same results, use it or version 0.1.1, which has the same model and needs much less
+memory for large experiments. In later versions, a test checks that every case keeps the
 settings it has in version 0.1.0 (ADR-0030).
 
 Every file uses `../compositions/frames/frame_p.yaml` as its base: keep the two folders side
@@ -52,8 +53,8 @@ In PowerShell (Windows):
 
     Get-ChildItem examples/experiments/size_threshold_safety/*.yaml | ForEach-Object { uv run gasp-sim experiment $_.FullName }
 
-The analyses need `gasp-sim` with ADR-0028 (commit `4d35d37`, or later). Each file of
-`analysis/` gives one analysis, because an analysis has one reference cell:
+The analyses need version 0.1.1 or later (ADR-0027, ADR-0028). Each file of `analysis/`
+gives one analysis, because an analysis has one reference cell:
 
     A=examples/experiments/size_threshold_safety/analysis
     R=results/size_threshold_safety

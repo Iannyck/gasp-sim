@@ -4,7 +4,7 @@ Agent-based simulator testing whether a gamified affective social proxy (GASP, a
 pet) can break the spiral of silence in remote Agile teams.
 
 ```{warning}
-Alpha: version 0.1.0 is a test version. The GASP model runs with the affective proxy GASP
+Alpha: version 0.1.1 is a test version. The GASP model runs with the affective proxy GASP
 and in its control condition, with Big Five personalities, typed messages and their social
 risk, one run at a time or as experiments of paired runs analysed with paired differences,
 intervals, figures and the results of every member, with a first set of sensitivity
