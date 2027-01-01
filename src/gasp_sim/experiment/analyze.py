@@ -21,14 +21,18 @@ directory ``analysis-<date>-<time>`` inside it::
 The settings come from the section ``analysis:`` of the experiment file, written before
 the runs. A file of settings (ADR-0027), then the arguments given here, replace them; the
 outputs then say that the settings differ from those declared.
+
+The summaries of the experiment are read one run at a time (ADR-0029): only the summaries
+of the members, which are short, are kept for the comparisons of members.
 """
 
 from __future__ import annotations
 
 import csv
 import io
+import itertools
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
@@ -43,7 +47,7 @@ from gasp_sim.analysis.core import AnalysisError, AnalysisResult, Design, RunInf
 from gasp_sim.analysis.files import (
     TABLES,
     column_descriptions,
-    read_table,
+    read_rows,
     write_csv,
     write_tables,
 )
@@ -261,10 +265,13 @@ def analyze_experiment(
                 "traits of the members (recorded since gasp-sim 0.1); run it again to "
                 "compare groups of members or relate the gain to the composition"
             )
-    tables = _tables(folder, design, names)
+    files = _summary_files(folder, design, names)
+    # Filled while the runs are analysed, with the summaries of the members only.
+    tables: dict[str, RunTables] = {}
+    kept = () if members is None else members.summaries
     result = analyze(
         design,
-        tables,
+        _runs(design, files, kept, tables),
         metrics,
         baseline=settings.baseline,
         warmup_hours=settings.warmup_hours,
@@ -1101,19 +1108,65 @@ def _tick_minutes(folder: Path, run_id: str) -> int:
     return int(minutes)
 
 
-def _tables(folder: Path, design: Design, names: set[str]) -> dict[str, RunTables]:
-    rows: dict[str, dict[str, list[dict[str, Value]]]] = {
-        run.run_id: {} for run in design.runs if run.completed
-    }
+def _summary_files(folder: Path, design: Design, names: set[str]) -> dict[str, Path]:
+    """Return the files of the summaries, once checked that their rows can be read in order.
+
+    An experiment writes the rows of every run together, in the order of the plan
+    (ADR-0023). A file sorted or edited since would give a run only some of its rows.
+    """
+    order = {run.run_id: index for index, run in enumerate(design.runs) if run.completed}
+    files = {}
     for name in sorted(names):
         file = folder / "summary" / f"{name}.csv"
         if not file.exists():
             raise AnalysisError(f"the summary {name!r} is missing ({file})")
-        for row in read_table(file):
-            run_id = str(row["run_id"])
-            if run_id in rows:
-                rows[run_id].setdefault(name, []).append(row)
-    return {run_id: RunTables(found) for run_id, found in rows.items()}
+        with file.open(encoding="utf-8", newline="") as stream:
+            reader = csv.reader(stream)
+            column = next(reader, ["run_id"]).index("run_id")
+            last = -1
+            for row in reader:
+                index = order.get(row[column], last) if row else last
+                if index < last:
+                    raise AnalysisError(
+                        f"the rows of {file} are not in the order of the runs of the "
+                        f"experiment (run {row[column]}): the file was sorted or edited. "
+                        f"Write it again with 'gasp-sim experiment FILE --resume {folder}', "
+                        "where FILE is the experiment file; the completed runs are kept"
+                    )
+                last = index
+        files[name] = file
+    return files
+
+
+def _runs(
+    design: Design, files: Mapping[str, Path], kept: Sequence[str], tables: dict[str, RunTables]
+) -> Iterator[tuple[str, RunTables]]:
+    """Read the summaries of the completed runs one run at a time, in the order of the plan.
+
+    The summaries named in ``kept`` are also stored in ``tables``, by run; the rows of the
+    others are forgotten once the run has been analysed.
+    """
+    completed = {run.run_id for run in design.runs if run.completed}
+    streams = {name: _by_run(file, completed) for name, file in files.items()}
+    heads = {name: next(stream, None) for name, stream in streams.items()}
+    for run in design.runs:
+        if not run.completed:
+            continue
+        found: dict[str, list[dict[str, Value]]] = {}
+        for name, stream in streams.items():
+            head = heads[name]
+            if head is not None and head[0] == run.run_id:
+                found[name] = head[1]
+                heads[name] = next(stream, None)
+        tables[run.run_id] = RunTables({name: found[name] for name in kept if name in found})
+        yield run.run_id, RunTables(found)
+
+
+def _by_run(file: Path, completed: Collection[str]) -> Iterator[tuple[str, list[dict[str, Value]]]]:
+    """Read a summary as the rows of each completed run, one run after the other."""
+    rows = (row for row in read_rows(file) if str(row["run_id"]) in completed)
+    for run_id, found in itertools.groupby(rows, key=lambda row: str(row["run_id"])):
+        yield run_id, list(found)
 
 
 def _new_directory(folder: Path, now: datetime) -> Path:

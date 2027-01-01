@@ -22,12 +22,17 @@ A pair is left out when one of its runs failed or has no value for the metric; o
 log-odds scale, also when one of the values is 0 or 1. The numbers left out are given.
 A warm-up, declared in working hours, is excluded from every run of every condition by the
 metrics computed per time window; the others cover the whole run, and the outputs say so.
+
+The summaries are read one run at a time: what the analysis needs from a run (the values of
+the metrics, the points of the curves) is computed from its rows, which are then forgotten
+(ADR-0029).
 """
 
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Mapping, Sequence
+from array import array
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -267,10 +272,42 @@ class AnalysisResult:
 
 type _Values = dict[str, dict[str, dict[str, float | None]]]
 
+#: Windows of a curve: number and first tick of each.
+type _Windows = tuple[tuple[int, int], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _Curve:
+    """The curve of one run, in a compact form: an experiment can have millions of points.
+
+    ``windows`` is shared by the runs that have the same time windows; ``numbers`` holds the
+    value of each, and ``missing`` the positions of those without a value.
+    """
+
+    windows: _Windows
+    numbers: array[float]
+    missing: frozenset[int]
+
+    def points(self) -> dict[int, tuple[int, float | None]]:
+        """Return the first tick and the value of every window, by window."""
+        return {
+            window: (start, None if index in self.missing else self.numbers[index])
+            for index, (window, start) in enumerate(self.windows)
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class _Extract:
+    """What the analysis keeps of the runs once their rows are forgotten (ADR-0029)."""
+
+    values: _Values
+    positions: dict[str, dict[str, float]]
+    curves: dict[str, dict[str, _Curve]]  # by metric, then by run
+
 
 def analyze(
     design: Design,
-    tables: Mapping[str, RunTables],
+    tables: Mapping[str, RunTables] | Iterable[tuple[str, RunTables]],
     metrics: Sequence[Metric],
     *,
     baseline: str | None = None,
@@ -285,8 +322,11 @@ def analyze(
     ----------
     design : Design
         The plan of the experiment.
-    tables : mapping
-        Summaries of every completed run, by run identifier.
+    tables : mapping or iterable
+        Summaries of every completed run, by run identifier; or pairs of a run identifier
+        and its summaries, in any order, read once and not kept (ADR-0029): with an
+        iterator that reads the runs one at a time, their rows are never in memory
+        together.
     metrics : sequence of Metric
         The metrics to compute.
     baseline : str, optional
@@ -332,8 +372,10 @@ def analyze(
     if reference_cell is not None and not 0 <= reference_cell < len(design.cells):
         raise AnalysisError(f"the reference cell {reference_cell} is not a cell of the grid")
     completed = [run for run in design.runs if run.completed]
-    values = _values(completed, tables, metrics, warmup_hours, decline_start_hours)
-    positions = _positions(completed, tables, metrics)
+    extract = _extract(
+        completed, _pairs(completed, tables), metrics, warmup_hours, decline_start_hours
+    )
+    values = extract.values
     groups = _groups(completed, metrics, values)
     infos = tuple(
         MetricInfo(
@@ -360,8 +402,8 @@ def analyze(
         ),
         means=_means(design, metrics, groups, values),
         paired=_paired(design, chosen, metrics, groups, values),
-        curves=_curves(design, chosen, completed, tables, metrics, warmup_hours),
-        positions=positions,
+        curves=_curves(design, chosen, extract.curves, warmup_hours),
+        positions=extract.positions,
         across_cells=tuple(across_cells),
         decline_start_hours=decline_start_hours,
         reference_cell=reference_cell,
@@ -385,39 +427,100 @@ def _ticks(run: RunInfo, hours: float, what: str) -> int:
     return round(ticks)
 
 
-def _values(
+def _pairs(
+    runs: Sequence[RunInfo], tables: Mapping[str, RunTables] | Iterable[tuple[str, RunTables]]
+) -> Iterator[tuple[str, RunTables]]:
+    """Return the runs and their summaries one by one, in the order of the plan for a mapping."""
+    if not isinstance(tables, Mapping):
+        yield from tables
+        return
+    for run in runs:
+        if run.run_id in tables:
+            yield run.run_id, tables[run.run_id]
+
+
+def _extract(
     runs: Sequence[RunInfo],
-    tables: Mapping[str, RunTables],
+    tables: Iterable[tuple[str, RunTables]],
     metrics: Sequence[Metric],
     warmup_hours: float,
-    decline_start_hours: float | None = None,
-) -> _Values:
+    decline_start_hours: float | None,
+) -> _Extract:
+    """Compute what the analysis needs from every run, without keeping its rows."""
+    completed = {run.run_id: run for run in runs}
     values: _Values = {}
-    for run in runs:
-        if run.run_id not in tables:
-            raise AnalysisError(f"the summaries of run {run.run_id} are missing")
-        ticks = _ticks(run, warmup_hours, "the warm-up")
-        start = (
-            None
-            if decline_start_hours is None
-            else _ticks(run, decline_start_hours, "the start period of the decline")
-        )
-        values[run.run_id] = {}
+    positions: dict[str, dict[str, float]] = {
+        metric.name: {}
+        for metric in metrics
+        if isinstance(metric, PositionedMetric) and metric.position is not None
+    }
+    curves: dict[str, dict[str, _Curve]] = {
+        metric.name: {} for metric in metrics if isinstance(metric, CurveMetric)
+    }
+    windows: dict[_Windows, _Windows] = {}
+    for run_id, found in tables:
+        run = completed.get(run_id)
+        if run is None:
+            continue
+        values[run_id] = _run_values(run, found, metrics, warmup_hours, decline_start_hours)
         for metric in metrics:
-            used = metric
-            if start is not None and isinstance(metric, PeriodChange):
-                used = dataclasses.replace(metric, start_ticks=start)
-            try:
-                found = used.values(tables[run.run_id], ticks if metric.per_window else 0)
-            except WarmupError as error:
-                raise AnalysisError(_misaligned(run, warmup_hours, error.starts)) from None
-            except PeriodBoundaryError as error:
-                raise AnalysisError(
-                    _start_misaligned(run, warmup_hours, decline_start_hours, error.starts)
-                ) from None
-            except MetricError as error:
-                raise AnalysisError(f"metric {metric.name!r}, run {run.run_id}: {error}") from None
-            values[run.run_id][metric.name] = found
+            if isinstance(metric, PositionedMetric) and metric.position is not None:
+                for group, position in metric.positions(found).items():
+                    positions[metric.name].setdefault(group, position)
+            if isinstance(metric, CurveMetric):
+                try:
+                    points = metric.curve(found)
+                except MetricError as error:
+                    raise AnalysisError(f"metric {metric.name!r}, run {run_id}: {error}") from None
+                curves[metric.name][run_id] = _compact(points, windows)
+    for run in runs:
+        if run.run_id not in values:
+            raise AnalysisError(f"the summaries of run {run.run_id} are missing")
+    return _Extract(values, positions, curves)
+
+
+def _compact(
+    points: Sequence[tuple[int, int, float | None]], windows: dict[_Windows, _Windows]
+) -> _Curve:
+    """Store a curve; ``windows`` holds the time windows already seen, to share them."""
+    found = tuple((window, start) for window, start, _ in points)
+    return _Curve(
+        windows.setdefault(found, found),
+        array("d", [0.0 if value is None else value for _, _, value in points]),
+        frozenset(index for index, (_, _, value) in enumerate(points) if value is None),
+    )
+
+
+def _run_values(
+    run: RunInfo,
+    tables: RunTables,
+    metrics: Sequence[Metric],
+    warmup_hours: float,
+    decline_start_hours: float | None,
+) -> dict[str, dict[str, float | None]]:
+    """Compute every metric of one run, by group."""
+    ticks = _ticks(run, warmup_hours, "the warm-up")
+    start = (
+        None
+        if decline_start_hours is None
+        else _ticks(run, decline_start_hours, "the start period of the decline")
+    )
+    values: dict[str, dict[str, float | None]] = {}
+    for metric in metrics:
+        used = metric
+        if start is not None and isinstance(metric, PeriodChange):
+            used = dataclasses.replace(metric, start_ticks=start)
+        try:
+            found = used.values(tables, ticks if metric.per_window else 0)
+        except WarmupError as error:
+            raise AnalysisError(_misaligned(run, warmup_hours, error.starts)) from None
+        except PeriodBoundaryError as error:
+            raise AnalysisError(
+                _start_misaligned(run, warmup_hours, decline_start_hours, error.starts)
+            ) from None
+        except MetricError as error:
+            raise AnalysisError(f"metric {metric.name!r}, run {run.run_id}: {error}") from None
+        values[metric.name] = found
     return values
 
 
@@ -450,21 +553,6 @@ def _misaligned(run: RunInfo, warmup_hours: float, starts: Sequence[int]) -> str
         "(recording.window_hours of the experiment); choose one of these times, shorter "
         "than the runs"
     )
-
-
-def _positions(
-    runs: Sequence[RunInfo], tables: Mapping[str, RunTables], metrics: Sequence[Metric]
-) -> dict[str, dict[str, float]]:
-    positions: dict[str, dict[str, float]] = {}
-    for metric in metrics:
-        if not isinstance(metric, PositionedMetric) or metric.position is None:
-            continue
-        found: dict[str, float] = {}
-        for run in runs:
-            for group, position in metric.positions(tables[run.run_id]).items():
-                found.setdefault(group, position)
-        positions[metric.name] = found
-    return positions
 
 
 def _groups(
@@ -698,29 +786,23 @@ def _cell_row(
 def _curves(
     design: Design,
     baseline: str,
-    runs: Sequence[RunInfo],
-    tables: Mapping[str, RunTables],
-    metrics: Sequence[Metric],
+    curves: Mapping[str, Mapping[str, _Curve]],
     warmup_hours: float,
 ) -> tuple[CurveRow, ...]:
     cases = _by_case(design)
     rows = []
-    for metric in metrics:
-        name = metric.name
-        if not isinstance(metric, CurveMetric):
-            continue
-        # curve[run_id][window] = (start_tick, value)
-        curve: dict[str, dict[int, tuple[int, float | None]]] = {}
-        for run in runs:
-            try:
-                points = metric.curve(tables[run.run_id])
-            except MetricError as error:
-                raise AnalysisError(f"metric {name!r}, run {run.run_id}: {error}") from None
-            curve[run.run_id] = {window: (start, value) for window, start, value in points}
+    for name, found in curves.items():
         for cell in range(len(design.cells)):
             reference = cases.get((cell, baseline), {})
             for condition in design.conditions:
                 compared = cases.get((cell, condition), {})
+                # Only the runs compared are put back in full: curve[run_id][window] is
+                # (start_tick, value).
+                curve = {
+                    run.run_id: found[run.run_id].points()
+                    for run in (*reference.values(), *compared.values())
+                    if run.run_id in found
+                }
                 rows += _curve_rows(
                     cell,
                     condition,

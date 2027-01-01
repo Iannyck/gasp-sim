@@ -80,6 +80,8 @@ directly, use *Data > From Text/CSV* (*Données > À partir d'un fichier texte/C
 the comma as delimiter, and if numbers are read as text, change the type of their columns
 *using locale* English (United States) in the window that opens (*Transform Data*).
 LibreOffice Calc asks for the separator and the decimal mark when it opens a CSV file.
+Save a table that you sort or edit under another name, outside the directory of the
+results: the analysis reads the files of `summary/` in the order they were written.
 
 ## Quick start (no coding required)
 

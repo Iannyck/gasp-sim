@@ -109,6 +109,13 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `gasp-sim analyze` no longer keeps the summaries of every run in memory: they are read one
+  run at a time, and only the values of the metrics, the curves and the summaries of the
+  members are kept. On 24 000 runs with windows of 30 minutes (3.84 million rows), it takes
+  0.9 GB instead of 5.9 GB. The tables and figures are the same, byte for byte, and metrics
+  written by extensions work unchanged. A summary whose rows are no longer in the order of
+  the runs (a file sorted in a spreadsheet) is now refused, with the command that writes
+  it again (ADR-0029).
 - `gasp-sim experiment` no longer keeps the summaries of every run in memory when it
   gathers them at the end: one run is read and written at a time, so the memory taken by
   this step does not grow with the number of rows. An experiment of 24 000 runs with

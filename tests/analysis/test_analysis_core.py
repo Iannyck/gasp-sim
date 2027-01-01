@@ -208,6 +208,30 @@ def test_the_summaries_of_every_completed_run_are_needed() -> None:
         analyze(DESIGN, found, [PART])
 
 
+def test_the_runs_can_be_read_one_at_a_time() -> None:
+    # An iterator over the runs, in another order and with a run that is not in the plan,
+    # gives the same analysis as a mapping that holds them all (ADR-0029).
+    metrics = [PART, RATE]
+    settings: dict = {"across_cells": ["part"], "reference_cell": 0}
+    expected = analyze(DESIGN, TABLES, metrics, **settings)
+    pairs = [("other", tables(1.0, 1.0, {"z": (1, 1)})), *reversed(TABLES.items())]
+    assert analyze(DESIGN, iter(pairs), metrics, **settings) == expected
+    with pytest.raises(AnalysisError, match="the summaries of run control-c0-r0 are missing"):
+        analyze(DESIGN, iter(pairs[:-1]), metrics)
+
+
+def test_a_window_without_value_stays_empty_in_a_curve() -> None:
+    runs = (info(0, "control", 0), info(0, "control", 1))
+    found = {run.run_id: tables(0.2, 0.4, {}) for run in runs}
+    found["control-c0-r1"].table("windows")[1]["part"] = None
+    design = Design(("control",), (), ((),), runs)
+    curves = analyze(design, found, [PART]).curves
+    assert [(row.window, row.values.count, row.values.mean) for row in curves] == [
+        (0, 2, 0.2),
+        (1, 1, 0.4),
+    ]
+
+
 def test_errors_of_curves_name_the_run() -> None:
     found = dict(TABLES)
     broken = TABLES["gasp-c1-r0"].table("windows")[0] | {"start_tick": None}
