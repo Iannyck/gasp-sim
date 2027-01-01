@@ -1,0 +1,2 @@
+run_id,consultations,messages,messages_per_agent,mean_participation,speech_per_consultation,mean_perceived_climate,climate_at_end,mean_decision_climate,consultations_with_alert,consultations_with_reward,speech_with_alert,episodes,waiting_share,celebrating_share,mean_extraversion,mean_agreeableness,mean_neuroticism,climate_updates
+anxious_member_fear,1280,683,85.375,0.41953125,0.41953125,0.4303729264083397,0.4399514332209213,0.4303729264083397,720,384,0.44583333333333336,48,0.5572916666666666,0.3,0.5,0.5,0.55,160

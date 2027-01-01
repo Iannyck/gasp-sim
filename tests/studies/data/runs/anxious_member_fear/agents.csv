@@ -1,0 +1,9 @@
+run_id,agent,psychological_safety,initial_impression,extraversion,agreeableness,speak_propensity,proxy_sensitivity,reward_sensitivity,neuroticism,fear_of_isolation
+anxious_member_fear,0,0.11275765829948892,0.3477238108401964,0.5,0.5,0.5,0.5,0.5,0.9,0.9
+anxious_member_fear,1,0.7935395198869507,0.2830113954864099,0.5,0.5,0.5,0.5,0.5,0.5,0.5
+anxious_member_fear,2,0.9761400586761827,0.6142347816336797,0.5,0.5,0.5,0.5,0.5,0.5,0.5
+anxious_member_fear,3,0.9695039980625868,0.5459580640161509,0.5,0.5,0.5,0.5,0.5,0.5,0.5
+anxious_member_fear,4,0.8486535399207725,0.5863657938933294,0.5,0.5,0.5,0.5,0.5,0.5,0.5
+anxious_member_fear,5,0.5474838855197325,0.5316526119128719,0.5,0.5,0.5,0.5,0.5,0.5,0.5
+anxious_member_fear,6,0.12973694249713497,0.41810840924233045,0.5,0.5,0.5,0.5,0.5,0.5,0.5
+anxious_member_fear,7,0.9076591131648285,0.4840154504094579,0.5,0.5,0.5,0.5,0.5,0.5,0.5

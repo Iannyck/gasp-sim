@@ -10,6 +10,10 @@ Every file compares the control condition (no proxy) with GASP, with seeds 1 to 
 seeds are paired: repetition *r* has the same team in every condition and every cell, so
 that differences come from the settings, not from the teams drawn (ADR-0023).
 
+**The reference version of these analyses is 0.1.0**: they were run just before it was
+released, with the same model. In later versions, a test checks that every case keeps the
+settings it has in version 0.1.0 (ADR-0030).
+
 ## Frames
 
 Each exploration is run around one or more of three frames:
@@ -18,7 +22,7 @@ Each exploration is run around one or more of three frames:
 |---|---|---|
 | A | `../configs/article.yaml` | The preset `article`: the independent re-implementation of the simulation of the article, with its single message type (risk 0). Social risks, rates and lifetimes have no effect there. |
 | AI | `frames/article_intentions_stationary.yaml` | The setting of the article with the default speech model `intentions` (six message types with their social risks). |
-| D | `frames/default_stationary.yaml` | The defaults of the simulator (Big Five, individual memory of the climate, silence trigger, 10 days). |
+| D | `frames/default_stationary.yaml` | The defaults of version 0.1.0 (Big Five, individual memory of the climate, silence trigger, 10 days). |
 
 In frames AI and D members start from the stationary state of their intentions
 (`initial_intentions: stationary`, ADR-0025): with an empty start, nobody has anything to
@@ -31,8 +35,8 @@ their default values. A setting changed by the grid of an experiment is merged i
 the file or a preset wrote, not into the defaults of the simulator: without these lines,
 `expression.climate_weight` would need a block with a `type`, and
 `message_types.question.social_risk` a type `question` written somewhere (ADR-0018,
-ADR-0021). Its resolved configuration is that of `../configs/default.yaml`, apart from the
-start.
+ADR-0021). Its resolved configuration is that of `../configs/default.yaml` in version 0.1.0,
+apart from the start.
 
 ## The benchmark of speech
 

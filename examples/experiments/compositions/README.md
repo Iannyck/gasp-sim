@@ -6,9 +6,11 @@ criteria written before any run, is `docs/explorations/composition-study-plan.md
 results are in `docs/explorations/composition-study-results.md`. They are results of the
 model under its assumptions, not empirical findings.
 
-**Run them with version 0.1.0 or later**: earlier versions do not record the traits of the
-members at the level `summary` (`summary/agents.csv`, ADR-0026), which the reading of the
-results needs.
+**The reference version of the study is 0.1.0**: its runs were made with it; use it to be
+sure of the same results. Earlier versions do not record the traits of the members at the
+level `summary` (`summary/agents.csv`, ADR-0026), which the reading of the results needs. In
+later versions, a test checks that every case keeps the settings it has in version 0.1.0
+(ADR-0030).
 
 Every file compares the control condition (no proxy) with GASP. Seeds are paired:
 repetition *r* has the same team in every condition and every cell, so that differences
@@ -18,7 +20,7 @@ come from the settings, not from the teams drawn (ADR-0023).
 
 | Frame | File | What it is |
 |---|---|---|
-| P | `frames/frame_p.yaml` | The defaults of the simulator (speech model `intentions`, individual memory of the climate, 10 days, Big Five), with a stationary start of the intentions and the dog sad when fewer than half of the members wrote in the last 30 minutes. Used by plans A, B and C. |
+| P | `frames/frame_p.yaml` | The defaults of version 0.1.0 (speech model `intentions`, individual memory of the climate, 10 days, Big Five), with a stationary start of the intentions and the dog sad when fewer than half of the members wrote in the last 30 minutes. Used by plans A, B and C. |
 | AI | `frames/frame_ai.yaml` | The setting of the article with the speech model `intentions` and personalities (option O1, exploratory). |
 
 ## Files

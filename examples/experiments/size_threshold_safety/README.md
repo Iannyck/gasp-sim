@@ -11,9 +11,13 @@ under its assumptions, not empirical findings.
 set by construction (members react to the sad dog by assumption). The study asks how the
 size of this assumed effect varies.
 
-**Run them with version 0.1.0 or later** (the model has not changed since). Every file uses
-`../compositions/frames/frame_p.yaml` as its base: keep the two folders side by side. Seeds
-20001 to 21000, not used by any earlier study, paired across conditions and cells.
+**The reference version of the study is 0.1.0**: its runs were made with it; use it to be
+sure of the same results. In later versions, a test checks that every case keeps the
+settings it has in version 0.1.0 (ADR-0030).
+
+Every file uses `../compositions/frames/frame_p.yaml` as its base: keep the two folders side
+by side. Seeds 20001 to 21000, not used by any earlier study, paired across conditions and
+cells.
 
 ## Files
 

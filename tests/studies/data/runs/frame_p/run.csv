@@ -1,0 +1,2 @@
+run_id,consultations,messages,messages_per_agent,mean_participation,speech_per_consultation,mean_perceived_climate,climate_at_end,mean_decision_climate,consultations_with_alert,consultations_with_reward,speech_with_alert,episodes,waiting_share,celebrating_share,mean_extraversion,mean_agreeableness,mean_neuroticism,climate_updates
+frame_p,1280,741,92.625,0.4375,0.4375,0.44348484814798883,0.45660292352708115,0.5254200326992988,712,360,0.47191011235955055,45,0.55625,0.28125,0.5467241027160935,0.36824802045532545,0.49948678411626257,160
