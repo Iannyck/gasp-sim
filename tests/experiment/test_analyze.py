@@ -3,6 +3,7 @@
 import csv
 import json
 import shutil
+import tracemalloc
 from collections.abc import Callable
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError
@@ -417,3 +418,60 @@ def test_the_reference_cell_is_checked_before_the_runs(
     else:
         with pytest.raises(ExperimentError, match=message):
             load_experiment(tmp_path / "e.yaml")
+
+
+def outputs(path: Path) -> dict[str, bytes]:
+    return {
+        file.relative_to(path).as_posix(): file.read_bytes()
+        for file in path.rglob("*")
+        if file.is_file() and file.name != "manifest.json"
+    }
+
+
+def test_rows_out_of_the_order_of_the_runs_are_refused(experiment: Path) -> None:
+    before = outputs(analyze_experiment(GASP, experiment, clock=clock).path)
+    file = experiment / "summary" / "windows.csv"
+    header, *lines = file.read_text(encoding="utf-8").splitlines(keepends=True)
+    original = file.read_bytes()
+    file.write_text(header + "".join(reversed(lines)), encoding="utf-8", newline="")
+    directories = len(list(experiment.glob("analysis-*")))
+    with pytest.raises(AnalysisError, match=r"windows.csv are not in the order .*--resume"):
+        analyze_experiment(GASP, experiment, clock=clock)
+    assert len(list(experiment.glob("analysis-*"))) == directories
+    # What the message advises: the file is written again, and the analysis is the same.
+    loaded = load_experiment(experiment / "experiment.yaml")
+    run_experiment(GASP, loaded, experiment.parent / "out", resume=experiment, jobs=1, clock=clock)
+    assert file.read_bytes() == original
+    assert outputs(analyze_experiment(GASP, experiment, clock=clock).path) == before
+
+
+def test_rows_of_runs_that_are_not_analysed_are_ignored(experiment: Path) -> None:
+    before = outputs(analyze_experiment(GASP, experiment, clock=clock).path)
+    for name in ("windows", "agents", "run"):
+        file = experiment / "summary" / f"{name}.csv"
+        header, *lines = file.read_text(encoding="utf-8").splitlines(keepends=True)
+        other = "other" + lines[0][lines[0].index(",") :]
+        # Before, between and after the runs of the plan, with an empty line.
+        text = header + other + lines[0] + "\n" + other + "".join(lines[1:]) + other
+        file.write_text(text, encoding="utf-8", newline="")
+    assert outputs(analyze_experiment(GASP, experiment, clock=clock).path) == before
+
+
+def test_the_rows_of_the_windows_are_never_gathered_in_memory(tmp_path: Path) -> None:
+    # 40 runs of 320 windows, 12 800 rows of 24 columns: gathered, they take about 28 MB; one
+    # run at a time, the whole analysis takes about 5 MB.
+    folder = run(
+        tmp_path,
+        GASP,
+        "name: long\nbase: base.yaml\nseeds: {first: 1, count: 20}\n"
+        "conditions: {control: {proxy: none}, gasp: {}}\nrecording: {window_hours: 0.25}\n",
+        "seed: 42\ndays: 10\nteam_size: 3\n",
+    )
+    assert len(rows(folder / "summary" / "windows.csv")) == 12_800
+    tracemalloc.start()
+    try:
+        analyze_experiment(GASP, folder, figures=False, clock=clock)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < 12_000_000

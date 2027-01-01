@@ -11,7 +11,7 @@ from __future__ import annotations
 import csv
 import io
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 
 from gasp_sim.analysis.core import AnalysisResult
@@ -19,7 +19,7 @@ from gasp_sim.analysis.metrics import SINGLE, Value
 from gasp_sim.analysis.stats import MeanSummary
 from gasp_sim.recording.tables import format_value
 
-__all__ = ["TABLES", "parse_value", "read_table", "write_csv", "write_tables"]
+__all__ = ["TABLES", "parse_value", "read_rows", "write_csv", "write_tables"]
 
 _INTEGER = re.compile(r"-?[0-9]+")
 
@@ -192,13 +192,14 @@ def parse_value(text: str) -> Value:
         return text
 
 
-def read_table(path: Path) -> list[dict[str, Value]]:
-    """Read a CSV table of the run files; every cell is read by :func:`parse_value`."""
+def read_rows(path: Path) -> Iterator[dict[str, Value]]:
+    """Read a CSV table of the run files row by row, without keeping the rows read.
+
+    Every cell is read by :func:`parse_value`.
+    """
     with path.open(encoding="utf-8", newline="") as stream:
-        return [
-            {name: parse_value(cell) for name, cell in row.items()}
-            for row in csv.DictReader(stream)
-        ]
+        for row in csv.DictReader(stream):
+            yield {name: parse_value(cell) for name, cell in row.items()}
 
 
 def write_tables(result: AnalysisResult, directory: Path, *, as_declared: bool) -> dict[str, Path]:
