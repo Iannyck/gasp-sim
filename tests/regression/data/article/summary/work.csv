@@ -1,1 +1,1 @@
-run_id,agent,completed,failed,ongoing,blockages,worked_hours,blocked_hours,mean_gap,requests,mean_hours_to_request,helped,answers,helping_hours
+run_id,agent,completed,failed,ongoing,blockages,worked_hours,blocked_hours,mean_gap,requests,mean_hours_to_request,helped,answers,helping_hours,distracted_hours

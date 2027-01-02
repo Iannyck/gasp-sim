@@ -19,7 +19,9 @@ Within a consultation (ADR-0019, ADR-0021, ADR-0032): the member reads, since a 
 help may give them something to say (:mod:`gasp_sim.model.requests`); intentions that have
 no point any more end, others expire, new ones appear; then perception, reinforcement by
 the reward (once per episode), courage from the alert, and the decision; intentions not
-expressed then pass an occasion, and expire if their lifetime is over. The probability of
+expressed then pass an occasion, and expire if their lifetime is over. With tasks, the
+signal seen also decides which share of their time at work the member loses until their next
+consultation (distraction, ADR-0034). The probability of
 expressing an intention depends on the social risk of its type and on the member's fear of
 isolation (ADR-0022); the probability *of speaking*, used by policies that first decide
 whether to speak, is the one of a message of risk 0. When the run is finished
@@ -79,7 +81,9 @@ from gasp_sim.model.reactions import (
     ClimateCourage,
     ClimateReinforcement,
     Courage,
+    Distraction,
     Reinforcement,
+    ShareDistraction,
 )
 from gasp_sim.model.reading import ReadingHabit
 from gasp_sim.model.requests import ChannelMessage, TeamRequests
@@ -242,6 +246,9 @@ class GaspModel:
         without alert (ADR-0025, ODD 5).
     tasks : TaskModel, optional
         Simulated work of the members (default: no tasks).
+    distraction : Distraction, optional
+        Time at work that the signal of the proxy costs (default: 5 % for a member of
+        sensitivity 1); no effect without tasks.
 
     Raises
     ------
@@ -276,6 +283,7 @@ class GaspModel:
         mode: StreamMode = StreamMode.NAMED,
         initial_intentions: str = "empty",
         tasks: TaskModel | None = None,
+        distraction: Distraction | None = None,
     ) -> None:
         if team_size < 2:
             raise ValueError(f"team_size must be at least 2, got {team_size}.")
@@ -303,6 +311,7 @@ class GaspModel:
         self.proxy = proxy if proxy is not None else NoProxy()
         self.courage = courage if courage is not None else ClimateCourage(0.2)
         self.reinforcement = reinforcement
+        self.distraction = distraction if distraction is not None else ShareDistraction()
         self.message_types = check_types(
             message_types if message_types is not None else (MessageType.generic(),)
         )
@@ -664,6 +673,16 @@ class GaspModel:
                 member.last_spoke = tick
             member.impression = impression
             member.previous = tick
+            if self._work is not None:
+                self._work.distract(
+                    agent,
+                    self.distraction.lost_share(
+                        alert=alert,
+                        reward=reward,
+                        proxy_sensitivity=member.proxy_sensitivity,
+                        reward_sensitivity=member.reward_sensitivity,
+                    ),
+                )
         if self._requests is not None:
             self._requests.apply(tick)
 

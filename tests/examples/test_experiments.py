@@ -44,3 +44,26 @@ def test_the_experiment_on_work_and_silence() -> None:
     assert len(experiment.runs()) == 400
     assert experiment.base_path.resolve() == Path("examples/configs/work.yaml").resolve()
     assert experiment.settings.analysis.baseline == "control"
+
+
+def test_the_experiment_on_distraction() -> None:
+    experiment = load_experiment(EXAMPLES / "distraction.yaml")
+    assert check_experiment(GASP, experiment) == ()
+    assert tuple(experiment.settings.conditions) == (
+        "control",
+        "gasp_silence",
+        "gasp_participation",
+    )
+    assert len(experiment.cells) == 5
+    assert len(experiment.runs()) == 6000
+    for cell, share in enumerate((0.0, 0.01, 0.02, 0.05, 0.1)):
+        for condition in experiment.settings.conditions:
+            loaded = GASP.load(
+                experiment.base_path, overrides=experiment.overrides(cell, condition, 1)
+            )
+            assert loaded.resolved()["reactions"]["distraction"] == {
+                "type": "share",
+                "alert_share": share,
+                "reward_share": share,
+            }
+    assert experiment.settings.analysis.baseline == "control"

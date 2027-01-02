@@ -77,6 +77,11 @@ ADDED_SETTINGS: dict[str, Any] = {
     "personality.work_diligence": 0.5,
     "personality.work_diligence.low": 0.0,
     "personality.work_diligence.high": 1.0,
+    # Step 6.6a (ADR-0034): time at work lost to the proxy. No effect without tasks, so any
+    # value is neutral; these are the defaults.
+    "reactions.distraction.type": "share",
+    "reactions.distraction.alert_share": 0.05,
+    "reactions.distraction.reward_share": 0.05,
 }
 
 Flat = dict[str, Any]

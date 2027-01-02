@@ -73,7 +73,8 @@ def test_the_summary_of_work_adds_up_the_tasks(tmp_path: Path) -> None:
         for status in ("completed", "failed", "ongoing"):
             assert int(row[status]) == sum(task["status"] == status for task in mine)
         assert int(row["blockages"]) == sum(task["blocked_tick"] != "" for task in mine)
-        assert float(row["worked_hours"]) + float(row["blocked_hours"]) == pytest.approx(80.0)
+        kinds = ("worked_hours", "blocked_hours", "distracted_hours")
+        assert sum(float(row[kind]) for kind in kinds) == pytest.approx(80.0)
         assert float(row["mean_gap"]) == pytest.approx(
             sum(float(task["gap"]) for task in mine) / len(mine)
         )
@@ -85,9 +86,11 @@ def test_work_goes_on_from_one_day_to_the_next(tmp_path: Path) -> None:
     assert any(int(task["started_tick"]) // 96 < int(task["tick"]) // 96 for task in tasks)
 
 
-def test_the_proxy_does_not_change_work_yet(tmp_path: Path) -> None:
+def test_without_distraction_the_proxy_changes_work_through_speech_only(tmp_path: Path) -> None:
+    # These tasks are not linked to speech: nothing is left that could change them.
     text = "seed: 3\ndays: 5\ntasks: competence_gap\n"
     control = run(text, tmp_path / "control", "x", proxy="none")
-    gasp = run(text, tmp_path / "gasp", "x")
+    shares = {"type": "share", "alert_share": 0.0, "reward_share": 0.0}
+    gasp = run(text, tmp_path / "gasp", "x", reactions={"distraction": shares})
     for file in ("tables/tasks.csv", "summary/work.csv"):
         assert (control / file).read_bytes() == (gasp / file).read_bytes()

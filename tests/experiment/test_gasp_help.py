@@ -97,12 +97,13 @@ def test_help_comes_from_an_answer_to_the_request(recorded: Path) -> None:
         assert float(row["gap_after_help"]) < float(row["gap"])
 
 
-def test_every_hour_is_worked_blocked_or_spent_helping(recorded: Path) -> None:
+def test_every_hour_is_worked_blocked_spent_helping_or_lost(recorded: Path) -> None:
     summary = rows(recorded, "summary/work")
     tasks = rows(recorded, "tables/tasks")
     messages = rows(recorded, "tables/messages")
     for row in summary:
-        hours = sum(float(row[name]) for name in ("worked_hours", "blocked_hours", "helping_hours"))
+        kinds = ("worked_hours", "blocked_hours", "helping_hours", "distracted_hours")
+        hours = sum(float(row[name]) for name in kinds)
         assert hours == pytest.approx(80.0)
         mine = [task for task in tasks if task["agent"] == row["agent"]]
         assert int(row["requests"]) == sum(task["asked_tick"] != "" for task in mine)
@@ -152,7 +153,9 @@ def test_finished_tasks_give_the_status_updates(recorded: Path) -> None:
 
 def test_a_silent_team_gets_no_help(tmp_path: Path) -> None:
     silent = run(WORK, tmp_path, "silent", proxy="none", **MUTE)
-    alone = run(WORK.replace("work", "intentions"), tmp_path, "alone", tasks="competence_gap")
+    alone = run(
+        WORK.replace("work", "intentions"), tmp_path, "alone", proxy="none", tasks="competence_gap"
+    )
     assert rows(silent, "tables/messages") == []
     # Without a word, work goes on exactly as if it were not linked to speech.
     assert (silent / "tables/tasks.csv").read_text(encoding="utf-8").replace("silent", "x") == (

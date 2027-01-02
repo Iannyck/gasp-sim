@@ -88,7 +88,7 @@ from gasp_sim.model.perception import CLIMATE_PERCEPTION
 from gasp_sim.model.personality import PERSONALITY_MAPPER, ListedPersonality
 from gasp_sim.model.policies import EXPRESSION_POLICY
 from gasp_sim.model.proxy import AFFECTIVE_PROXY, CELEBRATING, WAITING
-from gasp_sim.model.reactions import AUTHOR, BYSTANDER, COURAGE, REINFORCEMENT
+from gasp_sim.model.reactions import AUTHOR, BYSTANDER, COURAGE, DISTRACTION, REINFORCEMENT
 from gasp_sim.model.reading import READING_HABIT
 from gasp_sim.model.rhythms import WORK_RHYTHM
 from gasp_sim.model.tasks import COMPLETED, FAILED, ONGOING, TASK_MODEL
@@ -151,6 +151,7 @@ def build_model(loaded: LoadedConfig[GaspConfig]) -> GaspModel:
             grid=config.time.grid(),
             mode=config.random_stream_mode(),
             tasks=registry.create(TASK_MODEL, config.tasks),
+            distraction=registry.create(DISTRACTION, config.reactions.distraction),
         )
 
 
@@ -976,6 +977,9 @@ class WorkRow:
     helping_hours: float = field(
         metadata={"description": "Hours spent answering colleagues.", "unit": "hour"}
     )
+    distracted_hours: float = field(
+        metadata={"description": "Hours lost to the proxy (distraction).", "unit": "hour"}
+    )
 
 
 class WorkSummary:
@@ -1013,6 +1017,7 @@ class WorkSummary:
                 helped=sum(task.helped_tick is not None for task in tasks),
                 answers=self._answers.get(agent, 0),
                 helping_hours=math.fsum(task.helping_hours for task in tasks),
+                distracted_hours=math.fsum(task.distracted_hours for task in tasks),
             )
 
 
@@ -1238,11 +1243,12 @@ METRICS: tuple[Metric, ...] = (
     ),
     Ratio(
         "blocked_time_share",
-        "Hours during which members were blocked divided by their hours (worked, blocked or "
-        "spent helping).",
+        "Hours during which members were blocked divided by their hours (worked, blocked, "
+        "spent helping or lost to the proxy).",
         summary="work",
         numerator=("blocked_hours",),
-        denominator=("worked_hours", "blocked_hours", "helping_hours"),
+        denominator=("worked_hours", "blocked_hours", "helping_hours", "distracted_hours"),
+        optional=("distracted_hours",),
     ),
     Ratio(
         "help_request_share",
@@ -1260,6 +1266,17 @@ METRICS: tuple[Metric, ...] = (
         summary="work",
         value="mean_hours_to_request",
         weight="requests",
+    ),
+    Ratio(
+        "distracted_time_share",
+        "Hours that members lost to the proxy divided by their hours (worked, blocked, spent "
+        "helping or lost); 0 without proxy. What the dog costs in time, set by the shares of "
+        "the distraction: read it beside tasks_completed_per_member, the balance of its cost "
+        "and of its help.",
+        summary="work",
+        numerator=("distracted_hours",),
+        denominator=("worked_hours", "blocked_hours", "helping_hours", "distracted_hours"),
+        optional=("distracted_hours",),
     ),
 )
 

@@ -93,7 +93,14 @@ from gasp_sim.model.proxy import (
     ProxyTrigger,
     Signal,
 )
-from gasp_sim.model.reactions import COURAGE, REINFORCEMENT, Courage, Reinforcement
+from gasp_sim.model.reactions import (
+    COURAGE,
+    DISTRACTION,
+    REINFORCEMENT,
+    Courage,
+    Distraction,
+    Reinforcement,
+)
 from gasp_sim.model.reading import READING_HABIT, Reading, ReadingHabit
 from gasp_sim.model.rhythms import WORK_RHYTHM, WorkRhythm
 from gasp_sim.model.tasks import TASK_ASSIGNMENT, TASK_MODEL, TaskAssignment, TaskModel
@@ -117,6 +124,7 @@ __all__ = [
     "CLIMATE_PERCEPTION",
     "CLIMATE_RULE",
     "COURAGE",
+    "DISTRACTION",
     "DISTRIBUTION",
     "EXPRESSION_POLICY",
     "EXPRESSION_PROBABILITY",
@@ -150,6 +158,7 @@ __all__ = [
     "Courage",
     "DayStarted",
     "DeferredLog",
+    "Distraction",
     "Distribution",
     "DurationRoundingWarning",
     "EventBus",

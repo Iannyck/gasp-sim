@@ -43,3 +43,10 @@ tasks:
                                  # their competences (risk of failure only); 0: the answer
                                  # only ends the blockage
     helping_hours: 0.25          # time an answer takes from the one who helps (0: free)
+
+reactions:
+  distraction:
+    type: share                  # a member who sees the sad or the happy dog loses, until
+    alert_share: 0.05            # they next consult the channel, this share of their time x
+    reward_share: 0.05           # their sensitivity: about 1.5 minutes per hour for an average
+                                 # member. 0: the dog costs nothing (ADR-0034)

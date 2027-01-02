@@ -151,7 +151,24 @@ def test_a_finished_task_is_news_once_and_the_last_one_counts() -> None:
 
     def ended(task: int) -> TaskEnded:
         return TaskEnded(
-            9, 0, task, 0.5, 0.0, 0, "failed", 1.0, 1.0, None, 0.0, None, None, None, None, None, 0
+            9,
+            0,
+            task,
+            0.5,
+            0.0,
+            0,
+            "failed",
+            1.0,
+            1.0,
+            None,
+            0.0,
+            None,
+            None,
+            None,
+            None,
+            None,
+            0,
+            0,
         )
 
     requests.finished([ended(4), ended(5)])
