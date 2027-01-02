@@ -66,6 +66,7 @@ from gasp_sim.model.intentions import (
     INTENTION_LIFETIME,
     INTENTION_SOURCE,
     PENDING,
+    PRETEXT,
     REPLACED,
     REQUEST_READ,
     RESOLVED,
@@ -88,7 +89,14 @@ from gasp_sim.model.perception import CLIMATE_PERCEPTION
 from gasp_sim.model.personality import PERSONALITY_MAPPER, ListedPersonality
 from gasp_sim.model.policies import EXPRESSION_POLICY
 from gasp_sim.model.proxy import AFFECTIVE_PROXY, CELEBRATING, WAITING
-from gasp_sim.model.reactions import AUTHOR, BYSTANDER, COURAGE, DISTRACTION, REINFORCEMENT
+from gasp_sim.model.reactions import (
+    AUTHOR,
+    BYSTANDER,
+    COURAGE,
+    DISTRACTION,
+    PRETEXT_REACTION,
+    REINFORCEMENT,
+)
 from gasp_sim.model.reading import READING_HABIT
 from gasp_sim.model.rhythms import WORK_RHYTHM
 from gasp_sim.model.tasks import COMPLETED, FAILED, ONGOING, TASK_MODEL
@@ -152,6 +160,7 @@ def build_model(loaded: LoadedConfig[GaspConfig]) -> GaspModel:
             mode=config.random_stream_mode(),
             tasks=registry.create(TASK_MODEL, config.tasks),
             distraction=registry.create(DISTRACTION, config.reactions.distraction),
+            pretext=registry.create(PRETEXT_REACTION, config.reactions.pretext),
         )
 
 
@@ -229,14 +238,15 @@ def check_message_types(loaded: LoadedConfig[GaspConfig]) -> None:
     An intention always present is there again at every consultation: a longer lifetime
     would have no clear effect, and could be taken for one (ADR-0021). Intentions that come
     from work need tasks, and only those of a request or an answer can wait until they are
-    resolved (ADR-0032).
+    resolved (ADR-0032). The code ``pretext`` belongs to the reaction of that name when it is
+    on (ADR-0035).
 
     Raises
     ------
     ConfigError
         If a type has a source always present and a lifetime other than one consultation, a
         source that needs tasks without tasks, the source of another type when only one can
-        have it, or a lifetime that never ends.
+        have it, a lifetime that never ends, or the code of the pretexts when they are on.
     """
     types = build_message_types(loaded)
     working = loaded.registry.create(TASK_MODEL, loaded.config.tasks).active()
@@ -244,6 +254,15 @@ def check_message_types(loaded: LoadedConfig[GaspConfig]) -> None:
         ConfigIssue(("message_types", code, setting), problem)
         for code, setting, problem in problems_with_events(types, working=working)
     ]
+    pretext = loaded.registry.create(PRETEXT_REACTION, loaded.config.reactions.pretext)
+    if pretext.active() and PRETEXT in loaded.config.message_types:
+        issues.append(
+            ConfigIssue(
+                ("message_types", PRETEXT),
+                "this code belongs to the messages of the reaction 'reactions.pretext', which is "
+                "on: give another code to this type, or set 'reactions.pretext: none'",
+            )
+        )
     for message_type in types:
         if (
             message_type.source.always_present()
@@ -841,7 +860,8 @@ class TypeRunRow:
         metadata={
             "description": (
                 "Intentions that had no point any more before they were expressed: the member "
-                "was no longer blocked, or the request had been answered or settled."
+                "was no longer blocked, the request had been answered or settled, or (type "
+                "'pretext') the dog was no longer sad."
             ),
             "unit": "intention",
         }

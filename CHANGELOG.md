@@ -27,6 +27,11 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   hours until the request; `members.csv` and the comparisons of members include their work.
   Example experiment `examples/experiments/work_and_silence.yaml`. Kind of metric `RowMean`
   (ADR-0033).
+- The sad dog can give members a pretext to write: small talk about it, without social risk, at
+  most once per member and per episode (`reactions.pretext: small_talk`, off by default). These
+  messages have the type `pretext`, which a configuration can no longer declare itself when the
+  reaction is on. Extension point `pretext`, example experiment
+  `examples/experiments/pretext.yaml` (ADR-0035).
 - The proxy distracts members from their work: a member who sees it awake (sad or happy) at a
   consultation loses a share of their time at work until the next one, in proportion to their
   sensitivity (`reactions.distraction`, shares of 0.05 by default). No effect without tasks.

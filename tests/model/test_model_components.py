@@ -62,6 +62,7 @@ def test_every_extension_point_has_its_built_in_components() -> None:
         "intention_lifetime": ("consultation", "hours", "until_resolved"),
         "intention_source": ("always", "blocked", "rate", "request_read", "task_finished"),
         "personality_mapper": ("big_five", "fixed", "listed"),
+        "pretext": ("none", "small_talk"),
         "proxy_trigger": ("participation", "silence"),
         "reading_habit": ("last_messages", "recent", "unread"),
         "reinforcement": ("climate",),

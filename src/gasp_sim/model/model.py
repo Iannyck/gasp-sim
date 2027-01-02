@@ -53,6 +53,7 @@ from gasp_sim.model.intentions import (
     EXPRESSED,
     GENERIC,
     PENDING,
+    PRETEXT,
     REPLACED,
     REQUEST_READ,
     RESOLVED,
@@ -82,6 +83,8 @@ from gasp_sim.model.reactions import (
     ClimateReinforcement,
     Courage,
     Distraction,
+    NoPretext,
+    Pretext,
     Reinforcement,
     ShareDistraction,
 )
@@ -104,7 +107,7 @@ __all__ = [
 #: Random streams of the model (ADR-0002, ADR-0010). Identifiers are permanent: never
 #: change or reuse one. Reserved for later steps: 0 ``init`` (team), 1 ``proxy`` (team,
 #: for proxies that draw). Nothing is drawn from the streams of work (4, 10, 11 and 12)
-#: without tasks.
+#: without tasks, nor from ``pretext`` without pretexts.
 STREAMS = (
     StreamSpec("rhythm", 2, StreamScope.AGENT),
     StreamSpec("speech", 3, StreamScope.AGENT),
@@ -117,6 +120,7 @@ STREAMS = (
     StreamSpec("competence", 10, StreamScope.AGENT),
     StreamSpec("team_tasks", 11, StreamScope.TEAM),
     StreamSpec("task_order", 12, StreamScope.TEAM),
+    StreamSpec("pretext", 13, StreamScope.AGENT),
 )
 
 #: Starts of the intentions: none pending (``empty``), or the stationary state of the
@@ -181,6 +185,7 @@ class _Member:
     intentions_since: int | None = None
     last_spoke: int | None = None
     rewarded_episode: int | None = None
+    pretext_episode: int | None = None
     pending: dict[str, _Intention] = field(default_factory=dict)
     diligence: float = 0.5
 
@@ -249,6 +254,9 @@ class GaspModel:
     distraction : Distraction, optional
         Time at work that the signal of the proxy costs (default: 5 % for a member of
         sensitivity 1); no effect without tasks.
+    pretext : Pretext, optional
+        What the alert of the proxy gives to say (default: nothing). If active, the type
+        ``pretext`` is added after the declared message types.
 
     Raises
     ------
@@ -284,6 +292,7 @@ class GaspModel:
         initial_intentions: str = "empty",
         tasks: TaskModel | None = None,
         distraction: Distraction | None = None,
+        pretext: Pretext | None = None,
     ) -> None:
         if team_size < 2:
             raise ValueError(f"team_size must be at least 2, got {team_size}.")
@@ -312,11 +321,28 @@ class GaspModel:
         self.courage = courage if courage is not None else ClimateCourage(0.2)
         self.reinforcement = reinforcement
         self.distraction = distraction if distraction is not None else ShareDistraction()
-        self.message_types = check_types(
+        self.pretext = pretext if pretext is not None else NoPretext()
+        self._declared = check_types(
             message_types if message_types is not None else (MessageType.generic(),)
+        )
+        self._pretexts = self.pretext.active()
+        if self._pretexts and any(item.code == PRETEXT for item in self._declared):
+            raise ValueError(
+                f"The message type {PRETEXT!r} belongs to the reaction of that name: give another "
+                "code to the declared one."
+            )
+        # Last, so that the decisions on the declared types keep their draws.
+        self.message_types = (
+            (*self._declared, MessageType.pretext()) if self._pretexts else self._declared
         )
         self.policy = policy if policy is not None else Independent()
         personality = personality if personality is not None else FixedPersonality()
+        self._speech_draws = _draws(self.policy.draws(len(self._declared)), "policy")
+        # What the policy needs for one more type comes from the stream of the pretexts.
+        self._pretext_draws = _draws(
+            _draws(self.policy.draws(len(self.message_types)), "policy") - self._speech_draws,
+            "policy, for one more message type,",
+        )
         self.streams = RandomStreams(seed=seed, specs=STREAMS, mode=mode)
         self.window = ticks_of(participation_window_hours, self.grid)
         if self.window < 1:
@@ -342,7 +368,7 @@ class GaspModel:
             else None
         )
         working = self._work is not None
-        for code, _, problem in problems_with_events(self.message_types, working=working):
+        for code, _, problem in problems_with_events(self._declared, working=working):
             raise ValueError(f"Message type {code!r}: {problem}.")
         self._events = {
             message_type.code: event
@@ -409,8 +435,8 @@ class GaspModel:
         period = self.rhythm.period_ticks(self.grid)
         if period < 1:
             raise ValueError("The period of the rhythm must be at least one tick.")
-        consultations = prelude_length(self.message_types, period, self.grid)
-        types = self.message_types
+        consultations = prelude_length(self._declared, period, self.grid)
+        types = self._declared  # no alert before the start, so no pretext either
         for agent, member in enumerate(self._members):
             stream = self.streams.agent("initial_intentions", agent)
             probabilities = self._probabilities(
@@ -572,6 +598,7 @@ class GaspModel:
                 self._resolve(context, agent, member)
             self._expire(context, agent, member)
             self._generate(context, agent, member)
+            extra = self._find_pretext(context, agent, member, alert=alert)
             others = {entry.item.sender for entry in reading.entries} - {agent}
             observed = len(others) / (self.team_size - 1) if reading.start_tick < tick else None
             elapsed = (
@@ -633,10 +660,10 @@ class GaspModel:
                 for message_type in types
             ]
             stream = context.streams.agent("speech", agent)
-            uniforms = tuple(
-                stream.random() for _ in range(_draws(self.policy.draws(len(types)), "policy"))
+            uniforms = tuple(stream.random() for _ in range(self._speech_draws))
+            decision = self.policy.decide(
+                candidates, (*uniforms, *extra), speak_probability=probability
             )
-            decision = self.policy.decide(candidates, uniforms, speak_probability=probability)
             expressed = sorted(set(decision.expressed))
             if any(not candidates[position].pending for position in expressed):
                 raise ValueError(
@@ -721,6 +748,31 @@ class GaspModel:
         return probabilities
 
     # ----------------------------------------------------------------- intentions
+
+    def _find_pretext(
+        self, context: StepContext, agent: int, member: _Member, *, alert: bool
+    ) -> tuple[float, ...]:
+        """Let the sad dog give something to say, once per episode (ADR-0035).
+
+        Returns the draws that the expression policy needs for the type ``pretext``. They come
+        from the stream ``pretext``, as does the one of the reaction: the same number at
+        every consultation, used or not, so that pretexts shift no other draw.
+        """
+        if not self._pretexts:
+            return ()
+        stream = context.streams.agent("pretext", agent)
+        found, *extra = (stream.random() for _ in range(1 + self._pretext_draws))
+        state = self.proxy_state
+        episode = state.episode if state is not None and alert else None
+        if PRETEXT in member.pending and episode != member.pretext_episode:
+            # The dog the member had in mind is no longer sad.
+            self._end(context, agent, member, self.message_types[-1], RESOLVED)
+        if episode is not None and episode != member.pretext_episode:
+            member.pretext_episode = episode
+            if self.pretext.appears(found, sensitivity=member.proxy_sensitivity):
+                member.pending[PRETEXT] = _Intention(self._intentions, context.tick)
+                self._intentions += 1
+        return tuple(extra)
 
     def _resolve(self, context: StepContext, agent: int, member: _Member) -> None:
         """End the pending intentions that have no point any more (ADR-0032)."""

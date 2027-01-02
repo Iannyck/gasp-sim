@@ -44,6 +44,10 @@ tasks:
                                  # only ends the blockage
     helping_hours: 0.25          # time an answer takes from the one who helps (0: free)
 
+proxy:
+  type: gasp                     # the dog, sad by default when nobody has written for half an
+                                 # hour; none: no dog
+
 reactions:
   distraction:
     type: share                  # a member who sees the sad or the happy dog loses, until

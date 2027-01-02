@@ -60,6 +60,11 @@ Whatever its lifetime, an intention that comes from ``blocked`` or ``request_rea
 ``resolved`` once there is no point in it any more: the member is no longer blocked, or the
 request has been answered (:mod:`gasp_sim.model.requests`). This comes before step 1 above.
 
+One more type, ``pretext``, is added to the declared ones when the reaction ``pretext`` to
+the alert of the proxy is on (:mod:`gasp_sim.model.reactions`, ADR-0035): small talk about the
+dog, without social risk. Its intentions come from the reaction, not from a source, and end
+as ``resolved`` when the member sees that the dog is no longer sad.
+
 Sources and lifetimes never draw random numbers themselves: a source declares how many
 uniform draws it needs per consultation, and the model draws them from the stream
 ``intentions`` and passes them (ADR-0021). The number of draws is therefore fixed by
@@ -89,6 +94,7 @@ __all__ = [
     "INTENTION_LIFETIME",
     "INTENTION_SOURCE",
     "PENDING",
+    "PRETEXT",
     "REPLACED",
     "REQUEST_READ",
     "RESOLVED",
@@ -106,6 +112,7 @@ __all__ = [
     "IntentionSource",
     "MessageType",
     "MessageTypeParameters",
+    "PretextSource",
     "RateParameters",
     "RateSource",
     "RequestReadParameters",
@@ -122,6 +129,9 @@ __all__ = [
 #: Code of the single message type of the article's speech model.
 GENERIC = "generic"
 
+#: Code of the type of the messages that the sad dog gives a pretext for (ADR-0035).
+PRETEXT = "pretext"
+
 #: Domains of message types (closed list, ADR-0021); they only group types in analyses.
 DOMAINS = ("task", "socio_emotional", "unspecified")
 
@@ -133,7 +143,8 @@ EXPRESSED = "expressed"
 EXPIRED = "expired"
 REPLACED = "replaced"
 PENDING = "pending"
-#: There was no point in it any more: no longer blocked, request already answered.
+#: There was no point in it any more: no longer blocked, request already answered, dog no
+#: longer sad.
 RESOLVED = "resolved"
 
 #: Events of the work that give an intention (names of the sources, ADR-0032).
@@ -306,6 +317,23 @@ class WorkEventSource:
         return False
 
 
+@dataclass(frozen=True, slots=True)
+class PretextSource:
+    """Stands for the reaction ``pretext``, which gives the intentions itself; no draw."""
+
+    def draws(self) -> int:
+        """Return 0: the source does not draw."""
+        return 0
+
+    def always_present(self) -> bool:
+        """Return false."""
+        return False
+
+    def appears(self, uniforms: tuple[float, ...], *, elapsed_hours: float) -> bool:
+        """Return false: time alone gives no pretext."""
+        return False
+
+
 def event_of(source: IntentionSource) -> str | None:
     """Return the event of the work that ``source`` depends on, if any."""
     return source.event() if isinstance(source, EventSource) else None
@@ -437,6 +465,18 @@ class MessageType:
         """Return the single type of the article's speech model."""
         return cls(
             GENERIC, "unspecified", AlwaysSource(), ConsultationLifetime(), "always", "consultation"
+        )
+
+    @classmethod
+    def pretext(cls) -> MessageType:
+        """Return the type of the pretexts: socio-emotional, without social risk (ADR-0035)."""
+        return cls(
+            PRETEXT,
+            "socio_emotional",
+            PretextSource(),
+            UntilResolvedLifetime(),
+            "alert_seen",
+            "until_resolved",
         )
 
 

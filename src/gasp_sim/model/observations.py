@@ -316,8 +316,8 @@ class IntentionEnded:
             "description": (
                 "'expressed', 'expired' (lifetime over), 'replaced' (by a newer intention of "
                 "the same type), 'resolved' (no point any more: the member is no longer "
-                "blocked, or the request has been answered) or 'pending' (still pending at the "
-                "end of the run)."
+                "blocked, the request has been answered, or the dog is no longer sad) or 'pending' "
+                "(still pending at the end of the run)."
             )
         }
     )

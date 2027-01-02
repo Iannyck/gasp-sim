@@ -188,6 +188,14 @@ whether the dog helps or harms the work**: do not draw a conclusion from one val
 experiment `examples/experiments/distraction.yaml` runs several shares and shows where the
 balance tips; to leave the distraction out, set `alert_share` and `reward_share` to 0.
 
+By default, the sad dog gives members the **courage** to say what they already have to say. It
+can also give them a **pretext** to say something else, small talk about the dog without social
+risk: `reactions: {pretext: small_talk}`, off by default, with or without tasks. These messages
+have a type of their own, `pretext`, so they can be told from the others in the results.
+**Participation alone does not show which of the two is at work**: read `expression_rate` and
+`help_request_share` beside it. The experiment `examples/experiments/pretext.yaml` compares them
+([`docs/adr/0035-pretext-given-by-the-proxy.md`](docs/adr/0035-pretext-given-by-the-proxy.md)).
+
 ### Running an experiment
 
 An *experiment file* runs many runs around one configuration file: several conditions

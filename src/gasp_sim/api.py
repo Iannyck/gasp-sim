@@ -96,9 +96,11 @@ from gasp_sim.model.proxy import (
 from gasp_sim.model.reactions import (
     COURAGE,
     DISTRACTION,
+    PRETEXT_REACTION,
     REINFORCEMENT,
     Courage,
     Distraction,
+    Pretext,
     Reinforcement,
 )
 from gasp_sim.model.reading import READING_HABIT, Reading, ReadingHabit
@@ -134,6 +136,7 @@ __all__ = [
     "INTENTION_SOURCE",
     "PERSONALITY_MAPPER",
     "PLUGIN_GROUP",
+    "PRETEXT_REACTION",
     "PROXY_TRIGGER",
     "READING_HABIT",
     "REINFORCEMENT",
@@ -198,6 +201,7 @@ __all__ = [
     "PluginError",
     "PluginRecord",
     "Preset",
+    "Pretext",
     "ProxyState",
     "ProxyTrigger",
     "RandomStreams",
