@@ -57,8 +57,9 @@ def test_every_extension_point_has_its_built_in_components() -> None:
         "distribution": ("beta", "constant", "uniform"),
         "expression_policy": ("gate_then_choose", "independent"),
         "expression_probability": ("linear", "logistic"),
-        "intention_lifetime": ("consultation", "hours"),
-        "intention_source": ("always", "rate"),
+        "help_model": ("more_competent",),
+        "intention_lifetime": ("consultation", "hours", "until_resolved"),
+        "intention_source": ("always", "blocked", "rate", "request_read", "task_finished"),
         "personality_mapper": ("big_five", "fixed", "listed"),
         "proxy_trigger": ("participation", "silence"),
         "reading_habit": ("last_messages", "recent", "unread"),
@@ -74,6 +75,7 @@ def test_every_extension_point_has_its_built_in_components() -> None:
         "intentions",
         "single_type",
         "two_stage",
+        "work",
     ]
 
 

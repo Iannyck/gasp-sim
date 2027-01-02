@@ -72,9 +72,11 @@ from gasp_sim.model.climate import CLIMATE_RULE, ClimateRule
 from gasp_sim.model.config import PLUGIN_GROUP, GaspConfig
 from gasp_sim.model.distributions import DISTRIBUTION, Distribution
 from gasp_sim.model.expression import EXPRESSION_PROBABILITY, ExpressionProbability, SpeakerView
+from gasp_sim.model.helping import HELP_MODEL, HelpModel
 from gasp_sim.model.intentions import (
     INTENTION_LIFETIME,
     INTENTION_SOURCE,
+    EventSource,
     IntentionLifetime,
     IntentionSource,
     MessageType,
@@ -119,6 +121,7 @@ __all__ = [
     "EXPRESSION_POLICY",
     "EXPRESSION_PROBABILITY",
     "GASP",
+    "HELP_MODEL",
     "INTENTION_LIFETIME",
     "INTENTION_SOURCE",
     "PERSONALITY_MAPPER",
@@ -152,6 +155,7 @@ __all__ = [
     "EventBus",
     "EventHandle",
     "EventQueue",
+    "EventSource",
     "ExactHours",
     "Experiment",
     "ExperimentAnalysis",
@@ -164,6 +168,7 @@ __all__ = [
     "FunctionPhase",
     "GaspConfig",
     "Gini",
+    "HelpModel",
     "Hours",
     "IntentionLifetime",
     "IntentionSource",

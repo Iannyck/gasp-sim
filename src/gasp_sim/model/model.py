@@ -15,13 +15,15 @@ works (:mod:`gasp_sim.model.work`, ADR-0031); then the members who consult decid
 from what was visible before the tick (synchronous perception); their messages become
 visible from the next tick; finally the climate of the team is updated.
 
-Within a consultation (ADR-0019, ADR-0021): expiry of intentions, appearance of new ones,
-perception, reinforcement by the reward (once per episode), courage from the alert, then
-the decision; intentions not expressed then pass an occasion, and expire if their lifetime
-is over. The probability of expressing an intention depends on the social risk of its type
-and on the member's fear of isolation (ADR-0022); the probability *of speaking*, used by
-policies that first decide whether to speak, is the one of a message of risk 0. When the
-run is finished (``Simulation.finish``), intentions still pending are reported.
+Within a consultation (ADR-0019, ADR-0021, ADR-0032): the member reads, since a request for
+help may give them something to say (:mod:`gasp_sim.model.requests`); intentions that have
+no point any more end, others expire, new ones appear; then perception, reinforcement by
+the reward (once per episode), courage from the alert, and the decision; intentions not
+expressed then pass an occasion, and expire if their lifetime is over. The probability of
+expressing an intention depends on the social risk of its type and on the member's fear of
+isolation (ADR-0022); the probability *of speaking*, used by policies that first decide
+whether to speak, is the one of a message of risk 0. When the run is finished
+(``Simulation.finish``), intentions still pending are reported.
 
 The model is built from components; :mod:`gasp_sim.model.config` builds it from a
 configuration file.
@@ -44,13 +46,19 @@ from gasp_sim.model.climate import ClimateRule
 from gasp_sim.model.distributions import Distribution
 from gasp_sim.model.expression import ExpressionProbability, SpeakerView
 from gasp_sim.model.intentions import (
+    BLOCKED,
     EXPIRED,
     EXPRESSED,
     GENERIC,
     PENDING,
     REPLACED,
+    REQUEST_READ,
+    RESOLVED,
+    TASK_FINISHED,
     MessageType,
     check_types,
+    event_of,
+    problems_with_events,
 )
 from gasp_sim.model.observations import (
     AgentDescribed,
@@ -74,6 +82,7 @@ from gasp_sim.model.reactions import (
     Reinforcement,
 )
 from gasp_sim.model.reading import ReadingHabit
+from gasp_sim.model.requests import ChannelMessage, TeamRequests
 from gasp_sim.model.rhythms import WorkRhythm
 from gasp_sim.model.tasks import TaskModel
 from gasp_sim.model.work import TeamWork
@@ -124,11 +133,15 @@ class Consultation:
 
 @dataclass(frozen=True, slots=True)
 class Message:
-    """A message of the team channel; it has no text, its type stands for its content."""
+    """A message of the team channel; it has no text, its type stands for its content.
+
+    ``reply_to`` is the number of the request for help it answers, if it answers one.
+    """
 
     number: int
     sender: int
     message_type: str
+    reply_to: int | None = None
 
 
 @dataclass(slots=True)
@@ -137,7 +150,8 @@ class _Intention:
 
     ``decisions`` counts the decisions of the run at which it was pending; ``before``
     those of the prelude of a stationary start (ADR-0025), which count for its lifetime
-    but are not reported as occasions of the run.
+    but are not reported as occasions of the run. ``matter`` is what it is about, when it
+    comes from an event of the work (:mod:`gasp_sim.model.requests`).
     """
 
     number: int
@@ -145,6 +159,7 @@ class _Intention:
     decisions: int = 0
     alert_decisions: int = 0
     before: int = 0
+    matter: int | None = None
 
 
 @dataclass(slots=True)
@@ -234,8 +249,8 @@ class GaspModel:
         If the team has fewer than two members, a value is out of range, the
         reinforcement is active with a perception that keeps no impression, the message
         types are invalid (none, a code twice, a source always present that lives longer
-        than one consultation), or a stationary start is asked for intentions whose
-        lifetime does not end.
+        than one consultation; intentions that come from work without tasks), or a
+        stationary start is asked for intentions whose lifetime does not end.
     """
 
     def __init__(
@@ -318,6 +333,18 @@ class GaspModel:
             else None
         )
         working = self._work is not None
+        for code, _, problem in problems_with_events(self.message_types, working=working):
+            raise ValueError(f"Message type {code!r}: {problem}.")
+        self._events = {
+            message_type.code: event
+            for message_type in self.message_types
+            if (event := event_of(message_type.source)) is not None
+        }
+        self._requests = (
+            TeamRequests(self._work, tasks.help_model())
+            if self._events and self._work is not None and tasks is not None
+            else None
+        )
         self.simulation = Simulation(
             phases=[
                 FunctionPhase("proxy", self._evaluate_proxy),
@@ -500,8 +527,11 @@ class GaspModel:
     def _advance_work(self, context: StepContext) -> None:
         """Every member works for one tick, before the consultations (ADR-0007)."""
         assert self._work is not None
-        for ended in self._work.advance(context.tick):
-            context.publish(ended)
+        ended = self._work.advance(context.tick)
+        if self._requests is not None:
+            self._requests.finished(ended)
+        for task in ended:
+            context.publish(task)
 
     def _report_work(self, context: StepContext) -> None:
         """End phase: report the tasks still under way at the end of the run."""
@@ -519,11 +549,20 @@ class GaspModel:
         for event in context.events_of_type(Consultation):
             agent = event.agent
             member = self._members[agent]
-            self._expire(context, agent, member)
-            self._generate(context, agent, member)
             reading = self.reading.read(
                 visible, tick=tick, previous=member.previous, grid=self.grid
             )
+            if self._requests is not None:
+                self._requests.read(
+                    agent,
+                    (
+                        ChannelMessage(entry.item.number, entry.item.sender, entry.item.reply_to)
+                        for entry in reading.entries
+                    ),
+                )
+                self._resolve(context, agent, member)
+            self._expire(context, agent, member)
+            self._generate(context, agent, member)
             others = {entry.item.sender for entry in reading.entries} - {agent}
             observed = len(others) / (self.team_size - 1) if reading.start_tick < tick else None
             elapsed = (
@@ -625,6 +664,8 @@ class GaspModel:
                 member.last_spoke = tick
             member.impression = impression
             member.previous = tick
+        if self._requests is not None:
+            self._requests.apply(tick)
 
     def _probabilities(
         self,
@@ -662,6 +703,17 @@ class GaspModel:
 
     # ----------------------------------------------------------------- intentions
 
+    def _resolve(self, context: StepContext, agent: int, member: _Member) -> None:
+        """End the pending intentions that have no point any more (ADR-0032)."""
+        assert self._requests is not None
+        for message_type in self.message_types:
+            event = self._events.get(message_type.code)
+            intention = member.pending.get(message_type.code)
+            if event is None or intention is None or intention.matter is None:
+                continue
+            if self._requests.settled(agent, event, intention.matter):
+                self._end(context, agent, member, message_type, RESOLVED)
+
     def _expire(self, context: StepContext, agent: int, member: _Member) -> None:
         """End the pending intentions whose lifetime has run out since the last decision."""
         for message_type in self.message_types:
@@ -687,14 +739,31 @@ class GaspModel:
         for message_type in self.message_types:
             source = message_type.source
             uniforms = tuple(stream.random() for _ in range(_draws(source.draws(), "source")))
-            if source.always_present() or source.appears(uniforms, elapsed_hours=elapsed):
+            matter = self._raise_matter(agent, member, message_type)
+            if (
+                matter is not None
+                or source.always_present()
+                or source.appears(uniforms, elapsed_hours=elapsed)
+            ):
                 if message_type.code in member.pending:
                     self._end(context, agent, member, message_type, REPLACED)
-                self._create(member, message_type, tick)
+                member.pending[message_type.code] = _Intention(
+                    self._intentions, tick, matter=matter
+                )
+                self._intentions += 1
 
-    def _create(self, member: _Member, message_type: MessageType, tick: int) -> None:
-        member.pending[message_type.code] = _Intention(self._intentions, tick)
-        self._intentions += 1
+    def _raise_matter(self, agent: int, member: _Member, message_type: MessageType) -> int | None:
+        """Return what the work of the team gives the member to say with this type, if any.
+
+        A member asks, or answers, about one thing at a time: another request waits until
+        the pending intention ends. News of a finished task replaces older news.
+        """
+        event = self._events.get(message_type.code)
+        if event is None or self._requests is None:
+            return None
+        if event != TASK_FINISHED and message_type.code in member.pending:
+            return None
+        return self._requests.raise_matter(agent, event)
 
     def _express(
         self,
@@ -709,11 +778,26 @@ class GaspModel:
         tick = context.tick
         intention = member.pending[message_type.code]
         age = self.grid.ticks_to_hours(tick - intention.created)
-        message = Message(self._messages, agent, message_type.code)
+        event = self._events.get(message_type.code)
+        reply_to = intention.matter if event == REQUEST_READ else None
+        message = Message(self._messages, agent, message_type.code, reply_to)
         self._messages += 1
         self.channel.append(message)
+        if self._requests is not None and intention.matter is not None:
+            if event == BLOCKED:
+                self._requests.asked(agent, intention.matter, message.number, tick)
+            elif event == REQUEST_READ:
+                self._requests.answered(agent)
         context.publish(
-            MessagePosted(tick, message.number, agent, message_type.code, intention.number, age)
+            MessagePosted(
+                tick,
+                message.number,
+                agent,
+                message_type.code,
+                intention.number,
+                age,
+                reply_to=reply_to,
+            )
         )
         self._end(
             context, agent, member, message_type, EXPRESSED, message=message.number, alert=alert
@@ -800,7 +884,7 @@ def prelude_length(message_types: Sequence[MessageType], period: int, grid: Time
     Enough for the longest lifetime to end: an intention created at the first consultation
     of the prelude is gone at its end, so that what is pending no longer depends on the
     empty state the prelude began from. Types whose intentions last one consultation need
-    none.
+    none, nor do those whose intentions come from work, which has not begun.
 
     Raises
     ------
@@ -810,7 +894,10 @@ def prelude_length(message_types: Sequence[MessageType], period: int, grid: Time
     """
     longest = 0
     for message_type in message_types:
-        if message_type.lifetime.lasts_one_consultation():
+        if (
+            message_type.lifetime.lasts_one_consultation()
+            or event_of(message_type.source) is not None
+        ):
             continue
         for count in range(1, _PRELUDE_LIMIT + 1):
             if not message_type.lifetime.alive(

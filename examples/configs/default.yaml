@@ -119,7 +119,8 @@ reactions:                       # how members react to the signal of the proxy
     bystander_share: 0.0         # share of the effect for members who did not write
 
 tasks: none                      # simulated work of the members; or: competence_gap (see
-                                 # tasks.yaml). Work does not change what members say yet
+                                 # tasks.yaml), or the preset "work" (see work.yaml), which
+                                 # also links work to what members say
 
 recording:
   level: full                    # full: every table; summary: summaries only

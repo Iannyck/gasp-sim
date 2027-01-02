@@ -59,13 +59,18 @@ from gasp_sim.model.config import PLUGIN_GROUP, GaspConfig, default_registry
 from gasp_sim.model.distributions import DISTRIBUTION
 from gasp_sim.model.expression import EXPRESSION_PROBABILITY
 from gasp_sim.model.intentions import (
+    BLOCKED,
     EXPIRED,
     EXPRESSED,
     INTENTION_LIFETIME,
     INTENTION_SOURCE,
     PENDING,
     REPLACED,
+    REQUEST_READ,
+    RESOLVED,
     MessageType,
+    event_of,
+    problems_with_events,
 )
 from gasp_sim.model.model import GaspModel, prelude_length
 from gasp_sim.model.observations import (
@@ -106,6 +111,7 @@ __all__ = [
     "build_message_types",
     "build_model",
     "check_config",
+    "check_help",
     "check_initial_intentions",
     "check_message_types",
     "check_personality",
@@ -167,14 +173,29 @@ def build_message_types(loaded: LoadedConfig[GaspConfig]) -> list[MessageType]:
 def check_config(loaded: LoadedConfig[GaspConfig]) -> list[ConfigIssue]:
     """Check settings that are valid one by one but not together.
 
-    Returns the warnings of :func:`check_windows`; raises the errors of
+    Returns the warnings of :func:`check_windows` and :func:`check_help`; raises the errors of
     :func:`check_personality`, :func:`check_reactions` and :func:`check_message_types`.
     """
     check_personality(loaded)
     check_reactions(loaded)
     check_message_types(loaded)
     check_initial_intentions(loaded)
-    return check_windows(loaded)
+    return [*check_windows(loaded), *check_help(loaded)]
+
+
+def check_help(loaded: LoadedConfig[GaspConfig]) -> list[ConfigIssue]:
+    """Warn when members could answer requests for help that nobody can write (ADR-0032)."""
+    events = {event_of(item.source): item.code for item in build_message_types(loaded)}
+    if REQUEST_READ not in events or BLOCKED in events:
+        return []
+    code = str(events[REQUEST_READ])
+    return [
+        ConfigIssue(
+            ("message_types", code, "source"),
+            "no type of message asks for help (source 'blocked'), so there will never be a "
+            "request to answer: no message of this type will be written",
+        )
+    ]
 
 
 def check_initial_intentions(loaded: LoadedConfig[GaspConfig]) -> None:
@@ -201,18 +222,27 @@ def check_initial_intentions(loaded: LoadedConfig[GaspConfig]) -> None:
 
 
 def check_message_types(loaded: LoadedConfig[GaspConfig]) -> None:
-    """Refuse a source always present whose intentions would live longer than a consultation.
+    """Refuse sources and lifetimes of intentions that do not go together.
 
     An intention always present is there again at every consultation: a longer lifetime
-    would have no clear effect, and could be taken for one (ADR-0021).
+    would have no clear effect, and could be taken for one (ADR-0021). Intentions that come
+    from work need tasks, and only those of a request or an answer can wait until they are
+    resolved (ADR-0032).
 
     Raises
     ------
     ConfigError
-        If a type has a source always present and a lifetime other than one consultation.
+        If a type has a source always present and a lifetime other than one consultation, a
+        source that needs tasks without tasks, the source of another type when only one can
+        have it, or a lifetime that never ends.
     """
-    issues = []
-    for message_type in build_message_types(loaded):
+    types = build_message_types(loaded)
+    working = loaded.registry.create(TASK_MODEL, loaded.config.tasks).active()
+    issues = [
+        ConfigIssue(("message_types", code, setting), problem)
+        for code, setting, problem in problems_with_events(types, working=working)
+    ]
+    for message_type in types:
         if (
             message_type.source.always_present()
             and not message_type.lifetime.lasts_one_consultation()
@@ -723,7 +753,7 @@ class TypeRunRow:
         metadata={
             "description": (
                 "Intentions of this type that appeared during the run (expressed + expired + "
-                "replaced + pending at the end)."
+                "replaced + resolved + pending at the end)."
             ),
             "unit": "intention",
         }
@@ -747,8 +777,10 @@ class TypeRunRow:
     silence_share: float | None = field(
         metadata={
             "description": (
-                "Share of the ended intentions that were not expressed: (expired + replaced) / "
-                "(expressed + expired + replaced); empty if none ended."
+                "Share of the ended intentions that were not expressed: (expired + replaced + "
+                "resolved) / (expressed + expired + replaced + resolved); empty if none ended. "
+                "For answers to requests, 'resolved' includes those that a colleague made "
+                "unnecessary."
             ),
             "unit": "1",
         }
@@ -803,6 +835,15 @@ class TypeRunRow:
             "unit": "intention",
         }
     )
+    resolved: int = field(
+        metadata={
+            "description": (
+                "Intentions that had no point any more before they were expressed: the member "
+                "was no longer blocked, or the request had been answered or settled."
+            ),
+            "unit": "intention",
+        }
+    )
 
 
 class TypeRunSummary:
@@ -847,11 +888,11 @@ class TypeRunSummary:
     def rows(self, period: Period) -> Iterator[TypeRunRow]:
         """Return one row per message type."""
         for code in sorted(self._domains):
-            expressed, expired, replaced, pending = (
+            expressed, expired, replaced, resolved, pending = (
                 self._counts.get((code, status), 0)
-                for status in (EXPRESSED, EXPIRED, REPLACED, PENDING)
+                for status in (EXPRESSED, EXPIRED, REPLACED, RESOLVED, PENDING)
             )
-            ended = expressed + expired + replaced
+            ended = expressed + expired + replaced + resolved
             with_alert = self._with_alert.get(code, 0)
             yield TypeRunRow(
                 message_type=code,
@@ -861,13 +902,14 @@ class TypeRunSummary:
                 expired=expired,
                 replaced=replaced,
                 pending_at_end=pending,
-                silence_share=(expired + replaced) / ended if ended else None,
+                silence_share=(ended - expressed) / ended if ended else None,
                 mean_age_at_expression_hours=_mean(self._ages.get(code, [])),
                 social_risk=self._risks[code],
                 decisions=self._decisions.get(code, 0),
                 decisions_with_alert=(self._alert_decisions.get(code, 0) if self._proxy else None),
                 expressed_with_alert=with_alert if self._proxy else None,
                 expressed_without_alert=expressed - with_alert if self._proxy else None,
+                resolved=resolved,
             )
 
 
@@ -902,6 +944,37 @@ class WorkRow:
             "unit": "1",
         }
     )
+    requests: int = field(
+        metadata={
+            "description": "Blockages for which the member asked for help.",
+            "unit": "request",
+        }
+    )
+    mean_hours_to_request: float | None = field(
+        metadata={
+            "description": (
+                "Mean time from the blockage to the request, for the blockages with a request; "
+                "empty without request. Blockages without request are left out: read it beside "
+                "'requests' and 'blockages'."
+            ),
+            "unit": "hour",
+        }
+    )
+    helped: int = field(
+        metadata={
+            "description": "Blockages ended by the answer of a colleague.",
+            "unit": "task",
+        }
+    )
+    answers: int = field(
+        metadata={
+            "description": "Answers of the member to requests for help, useful or not.",
+            "unit": "message",
+        }
+    )
+    helping_hours: float = field(
+        metadata={"description": "Hours spent answering colleagues.", "unit": "hour"}
+    )
 
 
 class WorkSummary:
@@ -909,6 +982,7 @@ class WorkSummary:
 
     def __init__(self) -> None:
         self._tasks: dict[int, list[TaskEnded]] = {}
+        self._answers: dict[int, int] = {}
 
     def observe(self, observation: object) -> None:
         """Take one observation into account."""
@@ -916,11 +990,14 @@ class WorkSummary:
             self._tasks[observation.agent] = []
         elif isinstance(observation, TaskEnded):
             self._tasks[observation.agent].append(observation)
+        elif isinstance(observation, MessagePosted) and observation.reply_to is not None:
+            self._answers[observation.sender] = self._answers.get(observation.sender, 0) + 1
 
     def rows(self, period: Period) -> Iterator[WorkRow]:
         """Return one row per member."""
         for agent, tasks in self._tasks.items():
             statuses = [task.status for task in tasks]
+            delays = [task.hours_to_request for task in tasks if task.hours_to_request is not None]
             yield WorkRow(
                 agent=agent,
                 completed=statuses.count(COMPLETED),
@@ -930,6 +1007,11 @@ class WorkSummary:
                 worked_hours=math.fsum(task.worked_hours for task in tasks),
                 blocked_hours=math.fsum(task.blocked_hours for task in tasks),
                 mean_gap=_mean([task.gap for task in tasks]),
+                requests=len(delays),
+                mean_hours_to_request=_mean(delays),
+                helped=sum(task.helped_tick is not None for task in tasks),
+                answers=self._answers.get(agent, 0),
+                helping_hours=math.fsum(task.helping_hours for task in tasks),
             )
 
 

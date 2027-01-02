@@ -16,7 +16,10 @@ hard for them. With the component ``competence_gap``:
   an exponential law of mean ``solo_hours``;
 - at the end, the task **fails** or is completed: the odds of failing are those of
   ``failure_probability``, multiplied by ``exp(failure_gap_weight * gap)`` and by
-  ``exp(-diligence_weight * (diligence - 0.5))``. A failed task is not done again.
+  ``exp(-diligence_weight * (diligence - 0.5))``. A failed task is not done again;
+- an answer to a request for help ends the blockage earlier and lowers the risk of failure
+  (``help``, :mod:`gasp_sim.model.helping`), if the message types of the run let blocked
+  members ask (preset ``work``, ADR-0032).
 
 Working on odds keeps every probability in [0, 1]; a probability of 0 or 1 stays what it is,
 which switches blocking or failure off.
@@ -51,6 +54,7 @@ from pydantic import Field
 
 from gasp_sim.config.base import ComponentParameters, Hours, Slot
 from gasp_sim.model.distributions import DISTRIBUTION, Distribution
+from gasp_sim.model.helping import HELP_MODEL, HelpModel, MoreCompetentHelp
 from gasp_sim.registry import Component, ExtensionPoint, Registry
 
 __all__ = [
@@ -158,6 +162,9 @@ class TaskModel(Protocol):
 
     def failure_probability(self, gap: float, *, diligence: float) -> float:
         """Return the probability that the task fails at its end."""
+
+    def help_model(self) -> HelpModel:
+        """Return who can answer a request for help, and what it changes."""
 
 
 #: Extension point of the rules that give the next task.
@@ -382,6 +389,12 @@ class CompetenceGapParameters(ComponentParameters):
             "exp(weight x (diligence - 0.5))."
         ),
     )
+    help: Annotated[ComponentParameters, Slot(HELP_MODEL, default="more_competent")] = Field(
+        description=(
+            "Help between members: who can answer, what it changes and what it costs. No "
+            "effect unless a message type asks for help (source 'blocked', preset 'work')."
+        )
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -420,6 +433,10 @@ class NoTasks:
         """Return 0; never used."""
         return 0.0
 
+    def help_model(self) -> HelpModel:
+        """Return the default model; never used."""
+        return MoreCompetentHelp()
+
 
 @dataclass(frozen=True, slots=True)
 class CompetenceGapTasks:
@@ -436,6 +453,7 @@ class CompetenceGapTasks:
     failure: float = 0.05
     failure_gap_weight: float = 4.0
     diligence_weight: float = 1.0
+    helping: HelpModel = field(default_factory=MoreCompetentHelp)
 
     def active(self) -> bool:
         """Return true."""
@@ -472,6 +490,10 @@ class CompetenceGapTasks:
             self.failure_gap_weight * gap - self.diligence_weight * (diligence - 0.5),
         )
 
+    def help_model(self) -> HelpModel:
+        """Return the model of help."""
+        return self.helping
+
 
 def _shifted(probability: float, log_odds: float) -> float:
     """Return ``probability`` with its log-odds moved by ``log_odds``; 0 and 1 stay.
@@ -507,6 +529,7 @@ def _competence_gap(
         parameters.failure_probability,
         parameters.failure_gap_weight,
         parameters.diligence_weight,
+        components["help"],
     )
 
 
@@ -525,7 +548,7 @@ def _individual(parameters: IndividualParameters) -> Individual:
 def register_task_components(registry: Registry) -> None:
     """Add the extension points of work and their built-in components to ``registry``.
 
-    The distributions must be registered first.
+    The distributions and the models of help must be registered first.
     """
     registry.add_extension_point(TASK_ASSIGNMENT)
     registry.register(TASK_ASSIGNMENT, Component("in_order", InOrderParameters, _in_order))

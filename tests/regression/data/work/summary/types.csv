@@ -1,0 +1,7 @@
+run_id,message_type,domain,intentions,expressed,expired,replaced,pending_at_end,silence_share,mean_age_at_expression_hours,social_risk,decisions,decisions_with_alert,expressed_with_alert,expressed_without_alert,resolved
+work,disagreement,task,275,118,55,98,4,0.5645756457564576,0.3940677966101695,1.0,613,3,0,118,0
+work,help_request,task,31,24,0,0,1,0.2,1.0416666666666667,1.0,102,1,0,24,6
+work,help_response,task,106,36,0,0,0,0.660377358490566,0.09722222222222222,0.3,121,0,0,36,70
+work,question,task,290,161,37,91,1,0.4429065743944637,0.3695652173913043,0.6,589,0,0,161,0
+work,socio_emotional,socio_emotional,290,201,18,67,4,0.2972027972027972,0.30845771144278605,0.1,501,1,1,200,0
+work,status_update,task,121,93,27,0,1,0.225,0.4838709677419355,0.3,293,0,0,93,0

@@ -86,7 +86,7 @@ results: the analysis reads the files of `summary/` in the order they were writt
 
 ## Quick start (no coding required)
 
-A run is described by a configuration file (YAML). Seven commented examples are in
+A run is described by a configuration file (YAML). Eight commented examples are in
 [`examples/configs`](examples/configs/):
 
 - `article.yaml`: the setting of the article's simulation, with the dog GASP (independent
@@ -98,6 +98,7 @@ A run is described by a configuration file (YAML). Seven commented examples are 
 - `article_intentions.yaml` and `article_two_stage.yaml`: the same setting with other
   speech models (see below);
 - `tasks.yaml`: the default model with simulated work (development version, see below);
+- `work.yaml`: the same, with work linked to speech: blocked members may ask for help;
 - `default.yaml`: every setting of the model with its default value and what it means.
 
 ```bash
@@ -122,7 +123,8 @@ modelling assumptions are described in
 (what members have to say and what they dare to say) and
 [`docs/adr/0022-social-risk-fear-of-isolation-and-speech-baseline.md`](docs/adr/0022-social-risk-fear-of-isolation-and-speech-baseline.md)
 (the social risk of messages and the fear of isolation) and
-[`docs/adr/0031-simulated-work.md`](docs/adr/0031-simulated-work.md) (tasks).
+[`docs/adr/0031-simulated-work.md`](docs/adr/0031-simulated-work.md) (tasks) and
+[`docs/adr/0032-work-and-speech.md`](docs/adr/0032-work-and-speech.md) (help).
 
 ### Choosing a speech model
 
@@ -159,10 +161,18 @@ blocks them more often and fails more often; conscientious members fail less oft
 members take the next task of the team, or one that suits them (`assignment:
 by_competence`), or have a list of their own (`assignment: individual`).
 
-Work does not change what members say yet: a blocked member does not ask for help. The
-article has no tasks, and no value comes from data. Results are in `tables/tasks.csv` (one
-row per task) and `summary/work.csv` (one row per member); `gasp-sim analyze` does not
-compare them yet.
+With this setting alone, work does not change what members say. The preset `work` adds the
+link (`preset: work`, or `preset: [article, work]`): a blocked member has something to ask,
+the more competent colleagues who read the request have something to answer, and a finished
+task is news to share. Whether they dare to write it is decided as for any other message.
+An answer ends the blockage and lowers the risk of failure; it takes 15 minutes from the
+one who answers.
+
+The article has no tasks, and no value comes from data. In this model speaking helps work
+*by construction*: it can tell how much silence costs under its assumptions, not that
+silence has a cost in real teams. Results are in `tables/tasks.csv` (one row per task),
+`summary/work.csv` (one row per member) and the column `reply_to` of `tables/messages.csv`;
+`gasp-sim analyze` does not compare them yet.
 
 ### Running an experiment
 

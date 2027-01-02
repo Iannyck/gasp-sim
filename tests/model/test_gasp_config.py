@@ -2,12 +2,13 @@
 
 import textwrap
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from gasp_sim.api import GASP, ConfigError, config_json_schema, parse_config
 from gasp_sim.experiment.gasp import check_windows
-from gasp_sim.model.config import SPEECH_INTERCEPTS, GaspConfig, default_registry
+from gasp_sim.model.config import SPEECH_INTERCEPTS, WORK_INTERCEPT, GaspConfig, default_registry
 
 
 def write(tmp_path: Path, text: str) -> Path:
@@ -379,6 +380,7 @@ EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "configs"
         "article_two_stage.yaml",
         "default.yaml",
         "tasks.yaml",
+        "work.yaml",
     ],
 )
 def test_example_files_are_valid_without_warnings(name: str) -> None:
@@ -397,6 +399,33 @@ def test_the_tasks_example_shows_the_defaults_of_work_and_changes_nothing_else()
         "seed: 42\ndays: 10\ntasks: competence_gap\n", GaspConfig, default_registry()
     ).resolved()
     assert shown == defaults
+
+
+def test_the_work_example_shows_the_preset_and_changes_nothing_else() -> None:
+    shown = GASP.load(EXAMPLES / "work.yaml").resolved()
+    preset = parse_config(
+        "preset: work\nseed: 42\ndays: 10\n", GaspConfig, default_registry()
+    ).resolved()
+    assert shown == preset
+
+
+def test_the_work_preset_changes_three_types_the_intercept_and_the_tasks_only() -> None:
+    def resolved(text: str) -> dict[str, Any]:
+        return parse_config(text, GaspConfig, default_registry()).resolved()
+
+    work = resolved("preset: work\nseed: 42\ndays: 10\n")
+    default = resolved("seed: 42\ndays: 10\n")
+    assert work.pop("tasks")["type"] == "competence_gap"
+    default.pop("tasks")
+    types, others = work.pop("message_types"), default.pop("message_types")
+    changed = {code for code in types if types[code] != others[code]}
+    assert changed == {"help_request", "help_response", "status_update"}
+    for code in types:
+        for setting in ("domain", "social_risk"):
+            assert types[code][setting] == others[code][setting]
+    assert work.pop("expression") == {**default.pop("expression"), "intercept": WORK_INTERCEPT}
+    assert (work.pop("preset"), default.pop("preset")) == ("work", None)
+    assert work == default
 
 
 def test_the_big_five_example_differs_from_the_article_by_the_personality_only() -> None:

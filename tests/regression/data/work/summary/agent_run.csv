@@ -1,0 +1,9 @@
+run_id,agent,consultations,messages,speech_per_consultation,consultations_with_alert,speech_with_alert,rewards_as_author,rewards_as_bystander
+work,0,160,88,0.425,1,0.0,0,1
+work,1,160,82,0.4125,1,0.0,0,1
+work,2,160,93,0.48125,1,0.0,0,1
+work,3,160,65,0.3625,1,0.0,0,1
+work,4,160,103,0.4875,1,0.0,0,1
+work,5,160,32,0.175,1,0.0,0,1
+work,6,160,82,0.4375,1,1.0,1,0
+work,7,160,88,0.4375,1,0.0,0,1

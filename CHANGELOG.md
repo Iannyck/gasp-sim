@@ -15,7 +15,15 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   whether it fails. The next task comes from the list of the team, in order or by
   competence, or from a list for each member (`assignment`). Table `tasks`, summary `work`,
   example `examples/configs/tasks.yaml`, extension points `task_model` and
-  `task_assignment`. Work does not change what members say yet (ADR-0031).
+  `task_assignment` (ADR-0031).
+- Work linked to speech, with the preset `work`: a blocked member may ask for help, more
+  competent colleagues who read the request may answer, and a finished task gives news. An
+  answer ends the blockage and lowers the risk that the task fails; it takes time from the
+  one who answers. Sources of intentions `blocked`, `request_read` and `task_finished`,
+  lifetime `until_resolved`, status `resolved`, extension point `help_model`
+  (`tasks.help`), example `examples/configs/work.yaml` (ADR-0032).
+- Columns about help at the end of `messages` (`reply_to`), `tasks`, `work` and `types`
+  (`resolved`).
 - Conscientiousness, drawn for each member (`traits.conscientiousness`) or given in `listed`
   (optional, 0.5), and the diligence at work that comes from it (`work_diligence`); they only
   have an effect with tasks. The draws of the other traits do not change (ADR-0031).

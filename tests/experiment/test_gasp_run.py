@@ -358,9 +358,9 @@ def test_type_summary_counts_intentions_by_how_they_ended() -> None:
     )
     summary.observe("ignored")
     assert list(summary.rows(Period(0, 0, 12))) == [
-        TypeRunRow("off", "task", 0, 0, 0, 0, 0, None, None, 0.0, 0, None, None, None),
+        TypeRunRow("off", "task", 0, 0, 0, 0, 0, None, None, 0.0, 0, None, None, None, 0),
         # Decisions: the missed occasions (0 + 2 + 4 + 1 + 1) and the two expressions.
-        TypeRunRow("question", "task", 5, 2, 1, 1, 1, 0.5, 1.0, 0.6, 10, None, None, None),
+        TypeRunRow("question", "task", 5, 2, 1, 1, 1, 0.5, 1.0, 0.6, 10, None, None, None, 0),
     ]
 
 

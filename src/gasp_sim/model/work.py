@@ -2,17 +2,19 @@
 
 What tasks are made of (durations, probabilities, choice of the next one) belongs to the
 components of :mod:`gasp_sim.model.tasks`; this module keeps the state of the work of a
-team and advances it. It knows nothing of the team channel: work does not change what
-members say yet (ADR-0031).
+team and advances it (ADR-0031). It knows nothing of the team channel: what help changes is
+told to it (:meth:`TeamWork.unblock`, :meth:`TeamWork.spend_helping`) by
+:mod:`gasp_sim.model.requests` (ADR-0032).
 
 At each tick, in this order:
 
 1. the members without a task take one (several free members take their turn in a random
    order, see :meth:`TeamWork._in_turn`);
-2. each member works for one tick, or stays blocked for one tick. A member blocked at tick
-   *t* makes no progress from *t*, so that they can ask for help at a consultation of the
-   same tick (ADR-0007). A task finished at tick *t* is reported at *t*, and the member
-   takes the next one at *t* + 1.
+2. each member helps a colleague, works, or stays blocked for one tick. The time spent
+   helping comes first: neither the work nor the search for a way out makes progress
+   meanwhile. A member blocked at tick *t* makes no progress from *t*, so that they can ask
+   for help at a consultation of the same tick (ADR-0007). A task finished at tick *t* is
+   reported at *t*, and the member takes the next one at *t* + 1.
 """
 
 from __future__ import annotations
@@ -36,7 +38,9 @@ class _Work:
     """The task of a member and how far they are, in ticks.
 
     ``block_at`` is the work done when the member becomes blocked (``None``: not, or no
-    longer); ``solo`` the ticks they then need to find the way out alone.
+    longer); ``solo`` the ticks they then need to find the way out alone; ``blockage`` the
+    number of the blockage in the run. ``gap`` is the gap at the start; ``gap_after_help``
+    the one that counts for failure once an answer has been read.
     """
 
     task: Task
@@ -48,6 +52,12 @@ class _Work:
     done: int = 0
     blocked_at: int | None = None
     blocked: int = 0
+    blockage: int | None = None
+    asked_at: int | None = None
+    helped_at: int | None = None
+    helper: int | None = None
+    gap_after_help: float | None = None
+    helping: int = 0
 
 
 class TeamWork:
@@ -87,6 +97,8 @@ class TeamWork:
             self._lists = [TaskList(tasks, streams.agent("tasks", agent)) for agent in members]
         self._order_seed = int(streams.team("task_order").integers(0, 2**63, dtype=np.int64))
         self._current: list[_Work | None] = [None for _ in members]
+        self._helping = [0 for _ in members]  # ticks still owed to colleagues
+        self._blockages = 0
 
     def advance(self, tick: int) -> list[TaskEnded]:
         """Let every member work for one tick; return the tasks that end."""
@@ -96,9 +108,15 @@ class TeamWork:
         ended = []
         for agent, work in enumerate(self._current):
             assert work is not None  # every member has just been given a task
+            if self._helping[agent]:
+                self._helping[agent] -= 1
+                work.helping += 1
+                continue
             if work.block_at == work.done:
                 if work.blocked_at is None:
                     work.blocked_at = tick
+                    work.blockage = self._blockages
+                    self._blockages += 1
                 work.blocked += 1
                 if work.blocked >= work.solo:
                     work.block_at = None
@@ -107,7 +125,10 @@ class TeamWork:
             if work.done >= work.needed:
                 probability = _unit(
                     "probability that a task fails",
-                    self._tasks.failure_probability(work.gap, diligence=self._diligence[agent]),
+                    self._tasks.failure_probability(
+                        work.gap if work.gap_after_help is None else work.gap_after_help,
+                        diligence=self._diligence[agent],
+                    ),
                 )
                 failed = work.task.failure < probability
                 ended.append(self._end(agent, work, tick, FAILED if failed else COMPLETED))
@@ -121,6 +142,54 @@ class TeamWork:
             if work is not None
         ]
 
+    # ----------------------------------------------------------------- help
+
+    def blockage(self, agent: int) -> int | None:
+        """Return the number of the blockage that stops the member now, if any."""
+        work = self._current[agent]
+        return None if work is None or work.block_at is None else work.blockage
+
+    def gap(self, agent: int) -> float:
+        """Return the gap of the task under way, as it was at its start."""
+        return self._blocked_work(agent).gap
+
+    def ask(self, agent: int, tick: int) -> None:
+        """Note that the blocked member asks for help at ``tick``."""
+        self._blocked_work(agent).asked_at = tick
+
+    def turn(self, agent: int, tick: int) -> int:
+        """Return the rank of the member in a random order of the members at ``tick``.
+
+        It tells which of the requests written at the same tick comes first, so that it does
+        not depend on the numbers of the members.
+        """
+        return self._order(tick, 1).index(agent)
+
+    def unblock(self, agent: int, *, helper: int, gap: float, tick: int) -> None:
+        """End the blockage of the member, who has read the answer of ``helper``.
+
+        Work goes on from the next tick, with the gap ``gap`` for the risk of failure.
+        """
+        if not math.isfinite(gap):
+            raise ValueError(f"The gap after help must be a finite number, got {gap!r}.")
+        work = self._blocked_work(agent)
+        work.block_at = None
+        work.helped_at = tick
+        work.helper = helper
+        work.gap_after_help = gap
+
+    def spend_helping(self, agent: int, hours: float) -> None:
+        """Take ``hours`` from the next hours of the member, who answers a colleague."""
+        self._helping[agent] += self._ticks(hours, "hours of help", least=0)
+
+    def _blocked_work(self, agent: int) -> _Work:
+        work = self._current[agent]
+        if work is None or self.blockage(agent) is None:
+            raise ValueError(f"Member {agent} is not blocked.")
+        return work
+
+    # ----------------------------------------------------------------- tasks
+
     def _in_turn(self, free: Sequence[int], tick: int) -> Sequence[int]:
         """Return the members free at the same tick in a random order.
 
@@ -129,8 +198,12 @@ class TeamWork:
         """
         if len(free) < 2 or not self._assignment.shared():
             return free
-        rng = np.random.Generator(np.random.PCG64DXSM((self._order_seed, tick)))
-        return [int(agent) for agent in rng.permutation(len(self._current)) if agent in free]
+        return [agent for agent in self._order(tick) if agent in free]
+
+    def _order(self, *key: int) -> list[int]:
+        """Return the members in a random order that depends on the seed and on ``key``."""
+        rng = np.random.Generator(np.random.PCG64DXSM((self._order_seed, *key)))
+        return [int(agent) for agent in rng.permutation(len(self._current))]
 
     def _take(self, agent: int, tick: int) -> _Work:
         """Give member ``agent`` their next task and work out its course."""
@@ -166,13 +239,23 @@ class TeamWork:
             worked_hours=hours(work.done),
             blocked_tick=work.blocked_at,
             blocked_hours=hours(work.blocked),
+            asked_tick=work.asked_at,
+            hours_to_request=(
+                hours(work.asked_at - work.blocked_at)
+                if work.asked_at is not None and work.blocked_at is not None
+                else None
+            ),
+            helped_tick=work.helped_at,
+            helper=work.helper,
+            gap_after_help=work.gap_after_help,
+            helping_hours=hours(work.helping),
         )
 
-    def _ticks(self, hours: float, what: str) -> int:
-        """Return a duration in ticks, at least one, to the nearest tick (half up)."""
+    def _ticks(self, hours: float, what: str, *, least: int = 1) -> int:
+        """Return a duration in ticks, at least ``least``, to the nearest tick (half up)."""
         if not (math.isfinite(hours) and hours >= 0):
             raise ValueError(f"The {what} of a task must be a number >= 0, got {hours!r}.")
-        return max(1, math.floor(hours * 60 / self._grid.tick_minutes + 0.5))
+        return max(least, math.floor(hours * 60 / self._grid.tick_minutes + 0.5))
 
 
 def _unit(name: str, value: float) -> float:

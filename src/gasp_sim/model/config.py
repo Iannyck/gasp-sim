@@ -29,6 +29,11 @@ unchanged (or at their defaults). Given *after* a preset that chooses ``linear``
 bring back ``logistic``: give the speech model first, or the expression probability in the
 file.
 
+The preset ``work`` adds simulated work to the speech model ``intentions`` and links the two
+(ADR-0032): a blocked member may ask for help, colleagues may answer, and a finished task
+gives news. These events replace the rates of three of the six types. Like a speech model,
+it is combined with a setting (``preset: [article, work]``) and sets its own intercept.
+
 The tables, summaries and construction of a run from a loaded file live in
 :mod:`gasp_sim.experiment.gasp`, since the model does not depend on the recording layer.
 """
@@ -45,6 +50,7 @@ from gasp_sim.config.schema import RunSettings, Slot
 from gasp_sim.model.climate import CLIMATE_RULE, register_climate_rules
 from gasp_sim.model.distributions import DISTRIBUTION, register_distributions
 from gasp_sim.model.expression import EXPRESSION_PROBABILITY, register_expression_probabilities
+from gasp_sim.model.helping import register_help_models
 from gasp_sim.model.intentions import (
     GENERIC,
     MessageTypeParameters,
@@ -72,6 +78,8 @@ __all__ = [
     "SPEECH_INTERCEPTS",
     "SPEECH_MODELS",
     "TWO_STAGE",
+    "WORK",
+    "WORK_INTERCEPT",
     "GaspConfig",
     "Reactions",
     "default_registry",
@@ -145,6 +153,22 @@ SPEECH_INTERCEPTS: dict[str, float] = {
 #: 78 %, of the members have something new to say at a consultation.
 INTENTION_RATE_PER_HOUR = 0.5
 INTENTION_LIFETIME_HOURS = 2.0
+
+#: Intercept of the preset ``work``, chosen with the same benchmark as the speech models: a
+#: member of average safety, propensity and fear, in a neutral climate, speaks at about 38 %
+#: of their consultations. How often work gives something to say depends on the whole team,
+#: so the share is measured on simulated runs (``tests/experiment/test_gasp_help.py``).
+WORK_INTERCEPT = -0.6
+
+#: Source and lifetime of the intentions that come from work in the preset ``work``.
+WORK_EVENTS: dict[str, dict[str, Any]] = {
+    "help_request": {"source": "blocked", "lifetime": "until_resolved"},
+    "help_response": {"source": "request_read", "lifetime": "until_resolved"},
+    "status_update": {
+        "source": "task_finished",
+        "lifetime": {"type": "hours", "hours": INTENTION_LIFETIME_HOURS},
+    },
+}
 
 _CODE = re.compile(r"[a-z][a-z0-9_]*")
 
@@ -253,8 +277,8 @@ class GaspConfig(RunSettings):
     )
     tasks: Annotated[ComponentParameters, Slot(TASK_MODEL, default="none")] = Field(
         description=(
-            "Simulated work of the members ('none': no tasks). Work does not change what "
-            "members say yet."
+            "Simulated work of the members ('none': no tasks). Work gives members something "
+            "to say only if the sources of the message types say so (preset 'work')."
         )
     )
 
@@ -390,6 +414,26 @@ INTENTIONS = Preset(
     ),
 )
 
+#: Work and speech together: tasks, and three of the six types given by their events.
+WORK = Preset(
+    "work",
+    {
+        "message_types": {
+            code: {**values, **WORK_EVENTS.get(code, {})}
+            for code, values in _INTENTIONS_TYPES.items()
+        },
+        "expression_policy": "independent",
+        "expression": {"type": "logistic", "intercept": WORK_INTERCEPT},
+        "tasks": "competence_gap",
+    },
+    summary=(
+        "Simulated work linked to speech: members work on tasks, a blocked member may ask for "
+        "help, more competent colleagues may answer, and a finished task gives news; the other "
+        "types as in 'intentions'; intercept -0.6. Combine it with a setting: preset: "
+        "[<setting>, work]."
+    ),
+)
+
 #: Presets that only choose the speech model.
 SPEECH_MODELS = (SINGLE_TYPE, INDEPENDENT_TYPES, TWO_STAGE, INTENTIONS)
 
@@ -408,9 +452,11 @@ def default_registry() -> Registry:
     register_personality_mappers(registry)
     register_proxies(registry)
     register_reactions(registry)
+    register_help_models(registry)
     register_task_components(registry)
     registry.add_preset(ARTICLE)
     registry.add_preset(ARTICLE_THRESHOLD)
     for preset in SPEECH_MODELS:
         registry.add_preset(preset)
+    registry.add_preset(WORK)
     return registry

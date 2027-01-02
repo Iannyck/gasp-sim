@@ -1,0 +1,45 @@
+# The default GASP model with simulated work linked to speech (preset "work", ADR-0032).
+# Everything else keeps its default value: see default.yaml, and tasks.yaml for the work.
+#
+# A member blocked on their task has something to ask; a more competent colleague who reads
+# the request has something to answer; a finished task is news to share. Whether they dare to
+# write it is decided as for any other message. An answer ends the blockage when it is read
+# and lowers the risk that the task fails; it takes some time from the one who answers. The
+# article has no tasks: all of this is an assumption of this project, and no value comes
+# from data.
+#
+# In this model, speaking helps work by construction: it can tell how much silence costs
+# under its assumptions, not that silence has a cost in real teams.
+#
+#   uv run gasp-sim run examples/configs/work.yaml
+#
+# Results: tables/tasks.csv (who asked, when, who helped), summary/work.csv (one row per
+# member), tables/messages.csv (column reply_to: the request that a message answers).
+
+preset: work
+seed: 42
+days: 10
+
+expression:
+  type: logistic
+  intercept: -0.6                # with this preset, an average member speaks at about 38 % of
+                                 # their consultations, as with the other speech models
+
+message_types:
+  # Given by the work of the team:
+  help_request:    {domain: task, social_risk: 1.0, source: blocked, lifetime: until_resolved}
+  help_response:   {domain: task, social_risk: 0.3, source: request_read, lifetime: until_resolved}
+  status_update:   {domain: task, social_risk: 0.3, source: task_finished, lifetime: {type: hours, hours: 2.0}}
+  # At a rate, as in default.yaml:
+  disagreement:    {domain: task, social_risk: 1.0, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
+  question:        {domain: task, social_risk: 0.6, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
+  socio_emotional: {domain: socio_emotional, social_risk: 0.1, source: {type: rate, per_hour: 0.5}, lifetime: {type: hours, hours: 2.0}}
+
+tasks:
+  type: competence_gap
+  help:
+    type: more_competent         # any colleague more competent than the one who asks
+    gap_reduction: 0.5           # the gap falls by this share of the difference between
+                                 # their competences (risk of failure only); 0: the answer
+                                 # only ends the blockage
+    helping_hours: 0.25          # time an answer takes from the one who helps (0: free)

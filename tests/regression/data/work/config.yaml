@@ -1,0 +1,168 @@
+# Resolved configuration: every setting, including defaults.
+preset: work
+plugins: []
+seed: 42
+days: 10
+hours: null
+stream_mode: named
+time:
+  tick_minutes: 5
+  day_hours: 8.0
+recording:
+  level: full
+  window_hours: 8.0
+team_size: 8
+psychological_safety:
+  type: uniform
+  low: 0.0
+  high: 1.0
+rhythm:
+  type: synchronous
+  period_hours: 0.5
+reading:
+  type: recent
+  hours: 0.5
+perception:
+  type: individual_memory
+  initial_mean: 0.5
+  initial_sd: 0.1
+  inertia_hours: null
+initial_climate: 0.5
+initial_intentions: empty
+participation_window_hours: 0.5
+climate_rule:
+  type: ema
+  inertia_hours: 16.0
+expression:
+  type: logistic
+  intercept: -0.6
+  safety_weight: 2.0
+  climate_weight: 2.0
+  propensity_weight: 1.0
+  fear_risk_weight: 2.0
+message_types:
+  help_request:
+    domain: task
+    social_risk: 1.0
+    source:
+      type: blocked
+    lifetime:
+      type: until_resolved
+  help_response:
+    domain: task
+    social_risk: 0.3
+    source:
+      type: request_read
+    lifetime:
+      type: until_resolved
+  status_update:
+    domain: task
+    social_risk: 0.3
+    source:
+      type: task_finished
+    lifetime:
+      type: hours
+      hours: 2.0
+  disagreement:
+    domain: task
+    social_risk: 1.0
+    source:
+      type: rate
+      per_hour: 0.5
+    lifetime:
+      type: hours
+      hours: 2.0
+  question:
+    domain: task
+    social_risk: 0.6
+    source:
+      type: rate
+      per_hour: 0.5
+    lifetime:
+      type: hours
+      hours: 2.0
+  socio_emotional:
+    domain: socio_emotional
+    social_risk: 0.1
+    source:
+      type: rate
+      per_hour: 0.5
+    lifetime:
+      type: hours
+      hours: 2.0
+expression_policy:
+  type: independent
+personality:
+  type: big_five
+  traits:
+    extraversion:
+      type: beta
+      mean: 0.5
+      sd: 0.15
+    agreeableness:
+      type: beta
+      mean: 0.5
+      sd: 0.15
+    neuroticism:
+      type: beta
+      mean: 0.5
+      sd: 0.15
+    conscientiousness:
+      type: beta
+      mean: 0.5
+      sd: 0.15
+  proxy_sensitivity:
+    low: 0.0
+    high: 1.0
+  reward_sensitivity:
+    low: 0.0
+    high: 1.0
+  speak_propensity:
+    low: 0.0
+    high: 1.0
+  fear_of_isolation:
+    low: 0.0
+    high: 1.0
+  work_diligence:
+    low: 0.0
+    high: 1.0
+proxy:
+  type: gasp
+  trigger:
+    type: silence
+    silence_hours: 0.5
+  celebrating_hours: 0.5
+  evaluation_period_hours: null
+  start_after_hours: 0.0
+reactions:
+  courage:
+    type: climate
+    weight: 0.4
+  reinforcement:
+    type: climate
+    weight: 0.0
+    bystander_share: 0.0
+tasks:
+  type: competence_gap
+  competence:
+    type: beta
+    mean: 0.5
+    sd: 0.15
+  difficulty:
+    type: beta
+    mean: 0.5
+    sd: 0.15
+  assignment:
+    type: in_order
+  base_hours: 4.0
+  slowdown: 1.0
+  blocking_probability: 0.27
+  blocking_gap_weight: 6.0
+  solo_hours: 4.0
+  failure_probability: 0.05
+  failure_gap_weight: 4.0
+  diligence_weight: 1.0
+  help:
+    type: more_competent
+    gap_reduction: 0.5
+    helping_hours: 0.25
