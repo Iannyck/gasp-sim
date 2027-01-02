@@ -6,7 +6,8 @@
 # takes, the more often they become blocked, and the more often it fails. The article has no
 # tasks: all of this is an assumption of this project, and no value comes from data.
 #
-# Work does not change what members say yet: a blocked member does not ask for help.
+# Here work does not change what members say: a blocked member does not ask for help. See
+# work.yaml for work linked to speech.
 #
 #   uv run gasp-sim run examples/configs/tasks.yaml
 #

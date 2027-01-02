@@ -252,6 +252,15 @@ class MessagePosted:
             "unit": "hour",
         }
     )
+    reply_to: int | None = field(
+        default=None,
+        metadata={
+            "description": (
+                "Number of the message it answers, for an answer to a request for help; empty "
+                "otherwise."
+            )
+        },
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -285,7 +294,7 @@ class MessageTypeDescribed:
 
 @dataclass(frozen=True, slots=True)
 class IntentionEnded:
-    """An intention ended (expressed, expired or replaced), or was pending at the end.
+    """An intention ended (expressed, expired, replaced, resolved), or was pending at the end.
 
     The tick is the consultation at which it ended; for an intention still pending, the end
     of the run (the first tick that was not executed).
@@ -306,7 +315,9 @@ class IntentionEnded:
         metadata={
             "description": (
                 "'expressed', 'expired' (lifetime over), 'replaced' (by a newer intention of "
-                "the same type) or 'pending' (still pending at the end of the run)."
+                "the same type), 'resolved' (no point any more: the member is no longer "
+                "blocked, or the request has been answered) or 'pending' (still pending at the "
+                "end of the run)."
             )
         }
     )
@@ -451,4 +462,51 @@ class TaskEnded:
     )
     blocked_hours: float = field(
         metadata={"description": "Hours during which the member was blocked.", "unit": "hour"}
+    )
+    asked_tick: int | None = field(
+        metadata={
+            "description": (
+                "Tick at which the blocked member asked for help; empty if they did not."
+            ),
+            "unit": "tick",
+        }
+    )
+    hours_to_request: float | None = field(
+        metadata={
+            "description": (
+                "Working hours from the blockage to the request for help; empty if the member "
+                "did not ask."
+            ),
+            "unit": "hour",
+        }
+    )
+    helped_tick: int | None = field(
+        metadata={
+            "description": (
+                "Tick at which the blocked member read an answer that ended the blockage; empty "
+                "otherwise (never blocked, or way out found alone)."
+            ),
+            "unit": "tick",
+        }
+    )
+    helper: int | None = field(
+        metadata={"description": "Member whose answer ended the blockage; empty otherwise."}
+    )
+    gap_after_help: float | None = field(
+        metadata={
+            "description": (
+                "Gap that counts for the risk of failure once the answer is read; empty "
+                "without help."
+            ),
+            "unit": "1",
+        }
+    )
+    helping_hours: float = field(
+        metadata={
+            "description": (
+                "Hours the member spent answering colleagues while this task was under way; "
+                "the task did not progress meanwhile."
+            ),
+            "unit": "hour",
+        }
     )
