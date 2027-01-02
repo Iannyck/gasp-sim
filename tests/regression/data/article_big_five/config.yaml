@@ -62,6 +62,10 @@ personality:
       type: beta
       mean: 0.5
       sd: 0.15
+    conscientiousness:
+      type: beta
+      mean: 0.5
+      sd: 0.15
   proxy_sensitivity:
     low: 0.0
     high: 1.0
@@ -72,6 +76,9 @@ personality:
     low: 0.0
     high: 1.0
   fear_of_isolation:
+    low: 0.0
+    high: 1.0
+  work_diligence:
     low: 0.0
     high: 1.0
 proxy:
@@ -92,3 +99,5 @@ reactions:
     type: climate
     weight: 0.0
     bystander_share: 0.0
+tasks:
+  type: none

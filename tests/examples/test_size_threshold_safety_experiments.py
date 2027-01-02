@@ -121,7 +121,9 @@ def test_the_cases_shared_with_the_study_of_compositions_are_the_same(
 
 def test_plan_t_changes_the_size_and_member_0_only() -> None:
     found = experiment("t_size_threshold")
-    neutral = {"extraversion": 0.5, "agreeableness": 0.5, "neuroticism": 0.5}
+    neutral = dict.fromkeys(
+        ("extraversion", "agreeableness", "neuroticism", "conscientiousness"), 0.5
+    )
     for size in SIZES:
         assert profiles(found, cell_named(found, f"{size} neutral")) == [neutral] * size
         anxious = profiles(found, cell_named(found, f"{size} one anxious"))

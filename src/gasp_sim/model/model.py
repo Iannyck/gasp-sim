@@ -10,9 +10,10 @@ updated from the participation in the channel (climate rule).
 
 Order within a tick (ODD section 3): at the first tick of a day, the consultations of the
 day are scheduled; then the proxy, if it is evaluated at this tick, looks at the messages
-written before the tick and updates its state and signal; then the members who consult
-decide, all from what was visible before the tick (synchronous perception); their messages
-become visible from the next tick; finally the climate of the team is updated.
+written before the tick and updates its state and signal; then, with tasks, every member
+works (:mod:`gasp_sim.model.work`, ADR-0031); then the members who consult decide, all
+from what was visible before the tick (synchronous perception); their messages become
+visible from the next tick; finally the climate of the team is updated.
 
 Within a consultation (ADR-0019, ADR-0021): expiry of intentions, appearance of new ones,
 perception, reinforcement by the reward (once per episode), courage from the alert, then
@@ -74,6 +75,8 @@ from gasp_sim.model.reactions import (
 )
 from gasp_sim.model.reading import ReadingHabit
 from gasp_sim.model.rhythms import WorkRhythm
+from gasp_sim.model.tasks import TaskModel
+from gasp_sim.model.work import TeamWork
 
 __all__ = [
     "GENERIC",
@@ -87,15 +90,20 @@ __all__ = [
 
 #: Random streams of the model (ADR-0002, ADR-0010). Identifiers are permanent: never
 #: change or reuse one. Reserved for later steps: 0 ``init`` (team), 1 ``proxy`` (team,
-#: for proxies that draw), 4 ``tasks`` (per agent).
+#: for proxies that draw). Nothing is drawn from the streams of work (4, 10, 11 and 12)
+#: without tasks.
 STREAMS = (
     StreamSpec("rhythm", 2, StreamScope.AGENT),
     StreamSpec("speech", 3, StreamScope.AGENT),
+    StreamSpec("tasks", 4, StreamScope.AGENT),
     StreamSpec("traits", 5, StreamScope.AGENT),
     StreamSpec("perception", 6, StreamScope.AGENT),
     StreamSpec("personality", 7, StreamScope.AGENT),
     StreamSpec("intentions", 8, StreamScope.AGENT),
     StreamSpec("initial_intentions", 9, StreamScope.AGENT),
+    StreamSpec("competence", 10, StreamScope.AGENT),
+    StreamSpec("team_tasks", 11, StreamScope.TEAM),
+    StreamSpec("task_order", 12, StreamScope.TEAM),
 )
 
 #: Starts of the intentions: none pending (``empty``), or the stationary state of the
@@ -155,6 +163,7 @@ class _Member:
     last_spoke: int | None = None
     rewarded_episode: int | None = None
     pending: dict[str, _Intention] = field(default_factory=dict)
+    diligence: float = 0.5
 
 
 @dataclass(frozen=True, slots=True)
@@ -216,6 +225,8 @@ class GaspModel:
         each member starts in the stationary state of the process of intentions, given the
         probabilities of expression of that member at the start, in a neutral climate,
         without alert (ADR-0025, ODD 5).
+    tasks : TaskModel, optional
+        Simulated work of the members (default: no tasks).
 
     Raises
     ------
@@ -249,6 +260,7 @@ class GaspModel:
         grid: TimeGrid | None = None,
         mode: StreamMode = StreamMode.NAMED,
         initial_intentions: str = "empty",
+        tasks: TaskModel | None = None,
     ) -> None:
         if team_size < 2:
             raise ValueError(f"team_size must be at least 2, got {team_size}.")
@@ -300,14 +312,24 @@ class GaspModel:
         ]
         if initial_intentions == "stationary":
             self._start_stationary()
+        self._work = (
+            TeamWork(tasks, self.streams, [member.diligence for member in self._members], self.grid)
+            if tasks is not None and tasks.active()
+            else None
+        )
+        working = self._work is not None
         self.simulation = Simulation(
             phases=[
                 FunctionPhase("proxy", self._evaluate_proxy),
+                *([FunctionPhase("work", self._advance_work)] if working else []),
                 FunctionPhase("consultations", self._consult),
                 FunctionPhase("climate", self._update_climate),
             ],
             day_start_phases=[FunctionPhase("start_day", self._start_day)],
-            end_phases=[FunctionPhase("report_pending", self._report_pending)],
+            end_phases=[
+                FunctionPhase("report_pending", self._report_pending),
+                *([FunctionPhase("report_work", self._report_work)] if working else []),
+            ],
             streams=self.streams,
             grid=self.grid,
             logs=[self.channel],
@@ -332,6 +354,7 @@ class GaspModel:
             speak_propensity=_check_unit("propensity to speak", traits.speak_propensity),
             fear_of_isolation=_check_unit("fear of isolation", traits.fear_of_isolation),
             profile={name: _check_unit(name, value) for name, value in traits.profile.items()},
+            diligence=_check_unit("diligence", traits.work_diligence),
         )
 
     def _start_stationary(self) -> None:
@@ -427,6 +450,9 @@ class GaspModel:
                         reward_sensitivity=member.reward_sensitivity,
                         neuroticism=member.profile.get("neuroticism"),
                         fear_of_isolation=member.fear_of_isolation,
+                        conscientiousness=member.profile.get("conscientiousness"),
+                        work_diligence=member.diligence,
+                        competence=self._work.competence[agent] if self._work else None,
                     )
                 )
             for message_type in self.message_types:
@@ -470,6 +496,18 @@ class GaspModel:
                 state.active,
             )
         )
+
+    def _advance_work(self, context: StepContext) -> None:
+        """Every member works for one tick, before the consultations (ADR-0007)."""
+        assert self._work is not None
+        for ended in self._work.advance(context.tick):
+            context.publish(ended)
+
+    def _report_work(self, context: StepContext) -> None:
+        """End phase: report the tasks still under way at the end of the run."""
+        assert self._work is not None
+        for ended in self._work.report(context.tick):
+            context.publish(ended)
 
     def _consult(self, context: StepContext) -> None:
         """Each consulting member reads, perceives, reacts to the proxy and decides."""

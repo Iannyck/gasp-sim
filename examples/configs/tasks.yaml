@@ -1,0 +1,39 @@
+# The default GASP model with simulated work (ADR-0031). Everything else keeps its default
+# value: see default.yaml.
+#
+# Each member works on one task at a time. What matters is the gap between the difficulty of
+# the task and the competence of the member: the harder the task for them, the longer it
+# takes, the more often they become blocked, and the more often it fails. The article has no
+# tasks: all of this is an assumption of this project, and no value comes from data.
+#
+# Work does not change what members say yet: a blocked member does not ask for help.
+#
+#   uv run gasp-sim run examples/configs/tasks.yaml
+#
+# Results: tables/tasks.csv (one row per task) and summary/work.csv (one row per member).
+
+seed: 42
+days: 10
+
+tasks:
+  type: competence_gap
+  competence: {type: beta, mean: 0.5, sd: 0.15}   # one value per member
+  difficulty: {type: beta, mean: 0.5, sd: 0.15}   # one value per task
+
+  assignment: in_order           # one endless list for the team: a free member takes the next
+                                 # task; or: by_competence (the hardest of the next tasks
+                                 # within their competence), individual (a list for each
+                                 # member, more precise to compare one member between
+                                 # conditions)
+
+  base_hours: 4.0                # work on a task that is not too hard for the member...
+  slowdown: 1.0                  # ...multiplied by 1 + slowdown x gap if it is
+
+  blocking_probability: 0.27     # chance of becoming blocked on a task at one's own level;
+  blocking_gap_weight: 6.0       # with this weight, about 69 % for a gap of +0.3 and 6 %
+                                 # for a gap of -0.3
+  solo_hours: 4.0                # mean time to find the way out alone
+
+  failure_probability: 0.05      # chance that a task at one's own level fails at its end;
+  failure_gap_weight: 4.0        # with this weight, about 15 % for a gap of +0.3
+  diligence_weight: 1.0          # conscientious members fail less often

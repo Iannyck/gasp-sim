@@ -20,6 +20,7 @@ __all__ = [
     "MessagePosted",
     "MessageTypeDescribed",
     "ProxyEvaluated",
+    "TaskEnded",
 ]
 
 
@@ -94,6 +95,30 @@ class AgentDescribed:
                 "Fear of the member of being isolated for what they say (0.5: average); it "
                 "weighs the social risk of a message."
             ),
+            "unit": "1",
+        }
+    )
+    conscientiousness: float | None = field(
+        metadata={
+            "description": (
+                "Conscientiousness of the member (Big Five), from 0 to 1; empty without "
+                "personality profile ('fixed')."
+            ),
+            "unit": "1",
+        }
+    )
+    work_diligence: float = field(
+        metadata={
+            "description": (
+                "Diligence of the member at work (0.5: average); it lowers the risk that a "
+                "task fails, and has no effect without tasks."
+            ),
+            "unit": "1",
+        }
+    )
+    competence: float | None = field(
+        metadata={
+            "description": "Competence of the member at work, from 0 to 1; empty without tasks.",
             "unit": "1",
         }
     )
@@ -374,4 +399,56 @@ class ProxyEvaluated:
                 "or before 'start_after_hours')."
             )
         }
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class TaskEnded:
+    """A task of a member, when it is completed or fails, or at the end of the run."""
+
+    tick: int
+    agent: int = field(metadata={"description": "Member who worked on the task."})
+    task: int = field(
+        metadata={
+            "description": (
+                "Number of the task in its list, from 0: the list of the team, or the "
+                "member's own with the assignment 'individual'."
+            )
+        }
+    )
+    difficulty: float = field(metadata={"description": "Difficulty of the task.", "unit": "1"})
+    gap: float = field(
+        metadata={
+            "description": (
+                "Difficulty of the task minus competence of the member (positive: too hard "
+                "for them)."
+            ),
+            "unit": "1",
+        }
+    )
+    started_tick: int = field(
+        metadata={"description": "Tick at which the member took the task, from 0.", "unit": "tick"}
+    )
+    status: str = field(
+        metadata={
+            "description": (
+                "'completed', 'failed', or 'ongoing' (the member was still working on it at "
+                "the end of the run)."
+            )
+        }
+    )
+    needed_hours: float = field(
+        metadata={"description": "Hours of work the task needs, without blocking.", "unit": "hour"}
+    )
+    worked_hours: float = field(
+        metadata={"description": "Hours of work done on the task.", "unit": "hour"}
+    )
+    blocked_tick: int | None = field(
+        metadata={
+            "description": "Tick at which the member became blocked; empty if they did not.",
+            "unit": "tick",
+        }
+    )
+    blocked_hours: float = field(
+        metadata={"description": "Hours during which the member was blocked.", "unit": "hour"}
     )

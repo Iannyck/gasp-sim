@@ -47,12 +47,15 @@ def test_defaults() -> None:
             "extraversion": {"type": "beta", "mean": 0.5, "sd": 0.15},
             "agreeableness": {"type": "beta", "mean": 0.5, "sd": 0.15},
             "neuroticism": {"type": "beta", "mean": 0.5, "sd": 0.15},
+            "conscientiousness": {"type": "beta", "mean": 0.5, "sd": 0.15},
         },
         "proxy_sensitivity": identity,
         "reward_sensitivity": identity,
         "speak_propensity": identity,
         "fear_of_isolation": identity,
+        "work_diligence": identity,
     }
+    assert resolved["tasks"] == {"type": "none"}
     assert resolved["proxy"] == {
         "type": "gasp",
         "trigger": {"type": "silence", "silence_hours": 0.5},
@@ -375,6 +378,7 @@ EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "configs"
         "article_intentions.yaml",
         "article_two_stage.yaml",
         "default.yaml",
+        "tasks.yaml",
     ],
 )
 def test_example_files_are_valid_without_warnings(name: str) -> None:
@@ -384,6 +388,14 @@ def test_example_files_are_valid_without_warnings(name: str) -> None:
 def test_the_default_example_shows_the_defaults() -> None:
     shown = GASP.load(EXAMPLES / "default.yaml").resolved()
     defaults = parse_config("seed: 42\ndays: 10\n", GaspConfig, default_registry()).resolved()
+    assert shown == defaults
+
+
+def test_the_tasks_example_shows_the_defaults_of_work_and_changes_nothing_else() -> None:
+    shown = GASP.load(EXAMPLES / "tasks.yaml").resolved()
+    defaults = parse_config(
+        "seed: 42\ndays: 10\ntasks: competence_gap\n", GaspConfig, default_registry()
+    ).resolved()
     assert shown == defaults
 
 

@@ -13,8 +13,8 @@ coding, extensible by developers.
 > and the `gasp-sim` command, one run at a time or as experiments of paired runs, analysed
 > with paired differences, intervals, figures, comparisons across cells, the results of
 > every member or group of members, and the composition of the teams. Its model is that of
-> version 0.1.0. Simulated tasks and an interface for researchers who do not code are not
-> there yet. The parameters of the model are assumptions, not calibrated on data: its
+> version 0.1.0. An interface for researchers who do not code is not there yet. Simulated
+> tasks are being added to the development version, switched off by default. The parameters of the model are assumptions, not calibrated on data: its
 > results are exploratory.
 
 ## Background
@@ -86,7 +86,7 @@ results: the analysis reads the files of `summary/` in the order they were writt
 
 ## Quick start (no coding required)
 
-A run is described by a configuration file (YAML). Six commented examples are in
+A run is described by a configuration file (YAML). Seven commented examples are in
 [`examples/configs`](examples/configs/):
 
 - `article.yaml`: the setting of the article's simulation, with the dog GASP (independent
@@ -97,6 +97,7 @@ A run is described by a configuration file (YAML). Six commented examples are in
   (Big Five), which lifts a limitation noted by the article;
 - `article_intentions.yaml` and `article_two_stage.yaml`: the same setting with other
   speech models (see below);
+- `tasks.yaml`: the default model with simulated work (development version, see below);
 - `default.yaml`: every setting of the model with its default value and what it means.
 
 ```bash
@@ -108,8 +109,9 @@ uv run gasp-sim run examples/configs/article_control.yaml          # control con
 
 `gasp-sim run` creates a new directory in `results/` with the resolved configuration, a
 manifest describing the run and every column, the tables (one row per message type,
-consultation, message, intention, update of the climate and evaluation of the proxy) and
-the summaries (per working day, per run, per member and per message type), in CSV. The modelling assumptions are described in
+consultation, message, intention, update of the climate, evaluation of the proxy and task)
+and the summaries (per working day, per run, per member and per message type), in CSV. The
+modelling assumptions are described in
 [`docs/adr/0017-gasp-model-control-condition.md`](docs/adr/0017-gasp-model-control-condition.md)
 (team, climate, decision to speak) and
 [`docs/adr/0019-gasp-proxy-and-reactions.md`](docs/adr/0019-gasp-proxy-and-reactions.md)
@@ -119,7 +121,8 @@ the summaries (per working day, per run, per member and per message type), in CS
 [`docs/adr/0021-message-types-intentions-and-expression-policies.md`](docs/adr/0021-message-types-intentions-and-expression-policies.md)
 (what members have to say and what they dare to say) and
 [`docs/adr/0022-social-risk-fear-of-isolation-and-speech-baseline.md`](docs/adr/0022-social-risk-fear-of-isolation-and-speech-baseline.md)
-(the social risk of messages and the fear of isolation).
+(the social risk of messages and the fear of isolation) and
+[`docs/adr/0031-simulated-work.md`](docs/adr/0031-simulated-work.md) (tasks).
 
 ### Choosing a speech model
 
@@ -147,6 +150,19 @@ stay the same. To switch the social risk off, set `fear_risk_weight: 0` in `expr
 The columns about the alert of the proxy (`speech_with_alert`, `decisions_with_alert`...)
 describe what happened: the alert comes when the climate is already low. The effect of
 the proxy is the difference with the control condition, run with the same seed.
+
+### Giving the members work to do
+
+*Development version: this part is not finished.* With `tasks: competence_gap`, each member
+works on one task at a time. A task too hard for the competence of the member takes longer,
+blocks them more often and fails more often; conscientious members fail less often. Free
+members take the next task of the team, or one that suits them (`assignment:
+by_competence`), or have a list of their own (`assignment: individual`).
+
+Work does not change what members say yet: a blocked member does not ask for help. The
+article has no tasks, and no value comes from data. Results are in `tables/tasks.csv` (one
+row per task) and `summary/work.csv` (one row per member); `gasp-sim analyze` does not
+compare them yet.
 
 ### Running an experiment
 

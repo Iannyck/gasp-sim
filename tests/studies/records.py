@@ -66,7 +66,18 @@ RUNS = {
 #: configuration ("*" stands for one part of the path), and the neutral value, with which the
 #: model is that of the study. The studies must get this value without writing it, since
 #: their version would refuse a setting it does not know.
-ADDED_SETTINGS: dict[str, Any] = {}
+ADDED_SETTINGS: dict[str, Any] = {
+    # Step 6.5 (ADR-0031): no tasks. Conscientiousness and the diligence that comes from it
+    # only have an effect with tasks, so any value is neutral; these are the defaults.
+    "tasks.type": "none",
+    "personality.traits.conscientiousness.type": "beta",
+    "personality.traits.conscientiousness.mean": 0.5,
+    "personality.traits.conscientiousness.sd": 0.15,
+    "personality.profiles.*.conscientiousness": 0.5,
+    "personality.work_diligence": 0.5,
+    "personality.work_diligence.low": 0.0,
+    "personality.work_diligence.high": 1.0,
+}
 
 Flat = dict[str, Any]
 

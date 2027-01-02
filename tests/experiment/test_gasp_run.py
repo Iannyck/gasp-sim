@@ -66,6 +66,7 @@ def test_article_run_is_recorded(tmp_path: Path) -> None:
         "message_types.csv",
         "messages.csv",
         "proxy_states.csv",
+        "tasks.csv",
     ]
     assert sorted(p.name for p in (path / "summary").iterdir()) == [
         "agent_run.csv",
@@ -73,6 +74,7 @@ def test_article_run_is_recorded(tmp_path: Path) -> None:
         "run.csv",
         "types.csv",
         "windows.csv",
+        "work.csv",
     ]
     consultations = rows(path / "tables" / "consultations.csv")
     climate = rows(path / "tables" / "climate.csv")
@@ -122,7 +124,7 @@ def test_same_configuration_seed_and_identifier_give_identical_files(tmp_path: P
         for item in first.path.rglob("*")
         if item.is_file() and item.name != "manifest.json"
     )
-    assert len(names) == 13
+    assert len(names) == 15
     for name in names:
         assert (first.path / name).read_bytes() == (second.path / name).read_bytes(), name
 
@@ -130,7 +132,11 @@ def test_same_configuration_seed_and_identifier_give_identical_files(tmp_path: P
 def test_participation_summary() -> None:
     summary = ParticipationSummary()
     for agent in range(4):
-        summary.observe(AgentDescribed(0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0, None, 0.5))
+        summary.observe(
+            AgentDescribed(
+                0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0, None, 0.5, None, 0.5, None
+            )
+        )
     empty = next(iter(summary.rows(Period(0, 0, 6))))
     assert empty == ParticipationRow(
         0,
@@ -189,8 +195,12 @@ def test_participation_summary() -> None:
 
 def test_participation_summary_gives_the_composition_of_the_team() -> None:
     summary = ParticipationSummary()
-    summary.observe(AgentDescribed(0, 0, 0.5, None, 0.2, 0.9, 0.2, 0.9, 0.2, 0.3, 0.3))
-    summary.observe(AgentDescribed(0, 1, 0.5, None, 0.6, 0.5, 0.6, 0.5, 0.6, 0.5, 0.5))
+    summary.observe(
+        AgentDescribed(0, 0, 0.5, None, 0.2, 0.9, 0.2, 0.9, 0.2, 0.3, 0.3, 0.4, 0.4, None)
+    )
+    summary.observe(
+        AgentDescribed(0, 1, 0.5, None, 0.6, 0.5, 0.6, 0.5, 0.6, 0.5, 0.5, 0.6, 0.6, None)
+    )
     [row] = summary.rows(Period(0, 0, 6))
     assert row.mean_extraversion == pytest.approx(0.4)
     assert row.mean_agreeableness == pytest.approx(0.7)
@@ -203,7 +213,11 @@ def test_participation_summary_gives_the_composition_of_the_team() -> None:
 def test_participation_summary_with_a_proxy() -> None:
     summary = ParticipationSummary()
     for agent in range(2):
-        summary.observe(AgentDescribed(0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0, None, 0.5))
+        summary.observe(
+            AgentDescribed(
+                0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0, None, 0.5, None, 0.5, None
+            )
+        )
     summary.observe(ProxyEvaluated(0, "napping", False, False, None, False))
     summary.observe(ProxyEvaluated(1, "waiting", True, False, 0, True))
     summary.observe(
@@ -237,7 +251,11 @@ def test_participation_summary_without_members() -> None:
 def test_agent_run_summary() -> None:
     summary = AgentRunSummary()
     for agent in range(3):
-        summary.observe(AgentDescribed(0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0, None, 0.5))
+        summary.observe(
+            AgentDescribed(
+                0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0, None, 0.5, None, 0.5, None
+            )
+        )
     summary.observe(
         Consulted(0, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, True, 1, 1, None, 0.5)
     )
@@ -259,7 +277,11 @@ def test_agent_run_summary() -> None:
 def test_agent_run_summary_with_a_proxy() -> None:
     summary = AgentRunSummary()
     for agent in range(2):
-        summary.observe(AgentDescribed(0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0, None, 0.5))
+        summary.observe(
+            AgentDescribed(
+                0, agent, 0.5, None, None, None, 0.5, 1.0, 1.0, None, 0.5, None, 0.5, None
+            )
+        )
     summary.observe(
         Consulted(0, 0, 0, 0, None, 0.5, True, False, None, 0.7, 0.5, True, 1, 1, None, 0.5)
     )
@@ -302,7 +324,9 @@ def test_every_built_in_component_can_be_run(tmp_path: Path, text: str) -> None:
 
 def test_speech_per_consultation_counts_consultations_not_messages() -> None:
     summary = AgentRunSummary()
-    summary.observe(AgentDescribed(0, 0, 0.5, None, None, None, 0.5, 1.0, 1.0, None, 0.5))
+    summary.observe(
+        AgentDescribed(0, 0, 0.5, None, None, None, 0.5, 1.0, 1.0, None, 0.5, None, 0.5, None)
+    )
     summary.observe(
         Consulted(0, 0, 0, 0, None, 0.5, None, None, None, 0.5, 0.5, True, 3, 3, None, 0.5)
     )

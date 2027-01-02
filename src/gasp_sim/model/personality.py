@@ -3,7 +3,7 @@
 The translation of a personality profile into the parameters used by the model is a
 replaceable component; its links and coefficients are modelling assumptions (ODD 7.1,
 ADR-0020, ADR-0022). A parameter appears only at the step where it has an effect (step 6
-decision D5). Since step 6.4 a member has four such parameters:
+decision D5). Since step 6.5 a member has five such parameters:
 
 - ``proxy_sensitivity``: how much the alert of the proxy gives a member courage, from
   agreeableness (A): the sad dog seeks an empathy-driven response [article], and
@@ -16,7 +16,10 @@ decision D5). Since step 6.4 a member has four such parameters:
 - ``fear_of_isolation``: the fear of being isolated for what one says, from neuroticism
   (N) [modelling assumption]; it weighs the social risk of a message in the probability
   of expressing it (:mod:`gasp_sim.model.expression`). The spiral of silence rests on this
-  fear [theory]; its link to neuroticism is an assumption of this model (ADR-0022).
+  fear [theory]; its link to neuroticism is an assumption of this model (ADR-0022);
+- ``work_diligence``: how careful the member is at work, from conscientiousness (C)
+  [modelling assumption]; it lowers the risk that a task fails
+  (:mod:`gasp_sim.model.tasks`, ADR-0031), and has no effect without tasks.
 
 Three components:
 
@@ -25,9 +28,11 @@ Three components:
 - ``listed``: the profile of each member is given in the configuration file.
 
 Only the traits that have an effect appear: extraversion and agreeableness since step 6.3,
-neuroticism since step 6.4; conscientiousness comes in step 6.5. Each parameter is a linear
+neuroticism since step 6.4, conscientiousness since step 6.5. Each parameter is a linear
 function of its trait, ``low + (high - low) * trait``, the identity by default. Without
-profile (``fixed``), the fear of isolation is 0.5 unless given.
+profile (``fixed``), the fear of isolation and the diligence are 0.5 unless given. In
+``listed``, conscientiousness may be left out (0.5), so that the files written before step
+6.5 stay valid.
 
 Draws
 -----
@@ -35,8 +40,8 @@ The ``personality`` stream of a member gives one seed per trait of the Big Five,
 five, in a fixed order (openness, conscientiousness, extraversion, agreeableness,
 neuroticism); each trait is drawn from its own generator. Changing the distribution of one
 trait, or adding a trait in a later step, therefore never changes the draws of the others:
-neuroticism, drawn since step 6.4 from the fifth seed, left extraversion and agreeableness
-as they were.
+neuroticism, drawn since step 6.4 from the fifth seed, and conscientiousness, drawn since
+step 6.5 from the second, left the other traits as they were.
 """
 
 from __future__ import annotations
@@ -73,8 +78,8 @@ __all__ = [
 #: The traits of the Big Five, in the fixed order of their random sub-streams.
 BIG_FIVE = ("openness", "conscientiousness", "extraversion", "agreeableness", "neuroticism")
 
-#: Traits that have an effect in the model (step 6.4).
-_USED = ("extraversion", "agreeableness", "neuroticism")
+#: Traits that have an effect in the model (step 6.5).
+_USED = ("extraversion", "agreeableness", "neuroticism", "conscientiousness")
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +99,8 @@ class Traits:
     profile : mapping of str to float
         Scores of the traits of the Big Five that the member has, by name, in [0, 1];
         empty without profile.
+    work_diligence : float
+        Diligence at work, in [0, 1]; 0.5 is average.
     """
 
     proxy_sensitivity: float
@@ -101,6 +108,7 @@ class Traits:
     speak_propensity: float = 0.5
     fear_of_isolation: float = 0.5
     profile: Mapping[str, float] = field(default_factory=dict)
+    work_diligence: float = 0.5
 
 
 @runtime_checkable
@@ -155,6 +163,15 @@ class FixedParameters(ComponentParameters):
             "the social risk of a message."
         ),
     )
+    work_diligence: float = Field(
+        default=0.5,
+        ge=0,
+        le=1,
+        description=(
+            "Diligence at work, from 0 to 1 (0.5: average); it lowers the risk that a task "
+            "fails, and has no effect without tasks."
+        ),
+    )
 
 
 class RangeParameters(ConfigSection):
@@ -194,6 +211,9 @@ class TraitLawsParameters(ConfigSection):
     neuroticism: Annotated[ComponentParameters, Slot(DISTRIBUTION, default="beta")] = Field(
         description="Distribution of neuroticism (N)."
     )
+    conscientiousness: Annotated[ComponentParameters, Slot(DISTRIBUTION, default="beta")] = Field(
+        description="Distribution of conscientiousness (C)."
+    )
 
 
 def _range(description: str) -> Any:
@@ -205,6 +225,7 @@ _PROXY_SENSITIVITY = "Sensitivity to the alert of the proxy, from agreeableness.
 _REWARD_SENSITIVITY = "Sensitivity to the reward of the proxy, from extraversion."
 _SPEAK_PROPENSITY = "Propensity to speak up, from extraversion."
 _FEAR_OF_ISOLATION = "Fear of being isolated for what one says, from neuroticism."
+_WORK_DILIGENCE = "Diligence at work (fewer failed tasks), from conscientiousness."
 
 
 class BigFiveParameters(ComponentParameters):
@@ -218,6 +239,7 @@ class BigFiveParameters(ComponentParameters):
     reward_sensitivity: RangeParameters = _range(_REWARD_SENSITIVITY)
     speak_propensity: RangeParameters = _range(_SPEAK_PROPENSITY)
     fear_of_isolation: RangeParameters = _range(_FEAR_OF_ISOLATION)
+    work_diligence: RangeParameters = _range(_WORK_DILIGENCE)
 
 
 class ProfileParameters(ConfigSection):
@@ -226,6 +248,12 @@ class ProfileParameters(ConfigSection):
     extraversion: float = Field(ge=0, le=1, description="Extraversion (E).")
     agreeableness: float = Field(ge=0, le=1, description="Agreeableness (A).")
     neuroticism: float = Field(ge=0, le=1, description="Neuroticism (N).")
+    conscientiousness: float = Field(
+        default=0.5,
+        ge=0,
+        le=1,
+        description="Conscientiousness (C); it only has an effect with tasks.",
+    )
 
 
 class ListedParameters(ComponentParameters):
@@ -239,6 +267,7 @@ class ListedParameters(ComponentParameters):
     reward_sensitivity: RangeParameters = _range(_REWARD_SENSITIVITY)
     speak_propensity: RangeParameters = _range(_SPEAK_PROPENSITY)
     fear_of_isolation: RangeParameters = _range(_FEAR_OF_ISOLATION)
+    work_diligence: RangeParameters = _range(_WORK_DILIGENCE)
 
 
 # --------------------------------------------------------------------------- components
@@ -264,6 +293,7 @@ class FixedPersonality:
     reward_sensitivity: float = 1.0
     speak_propensity: float = 0.5
     fear_of_isolation: float = 0.5
+    work_diligence: float = 0.5
 
     def traits(self, agent: int, rng: np.random.Generator) -> Traits:
         """Return the configured parameters."""
@@ -272,6 +302,7 @@ class FixedPersonality:
             self.reward_sensitivity,
             self.speak_propensity,
             self.fear_of_isolation,
+            work_diligence=self.work_diligence,
         )
 
 
@@ -283,6 +314,7 @@ class _Mapping:
     reward_sensitivity: LinearRange = LinearRange()
     speak_propensity: LinearRange = LinearRange()
     fear_of_isolation: LinearRange = LinearRange()
+    work_diligence: LinearRange = LinearRange()
 
     def translate(self, profile: Mapping[str, float]) -> Traits:
         """Return the parameters of a member of ``profile``."""
@@ -292,6 +324,7 @@ class _Mapping:
             speak_propensity=self.speak_propensity(profile["extraversion"]),
             fear_of_isolation=self.fear_of_isolation(profile["neuroticism"]),
             profile=dict(profile),
+            work_diligence=self.work_diligence(profile.get("conscientiousness", 0.5)),
         )
 
 
@@ -337,6 +370,7 @@ def _fixed(parameters: FixedParameters) -> FixedPersonality:
         parameters.reward_sensitivity,
         parameters.speak_propensity,
         parameters.fear_of_isolation,
+        parameters.work_diligence,
     )
 
 
@@ -349,6 +383,7 @@ def _mapping(parameters: BigFiveParameters | ListedParameters) -> _Mapping:
         linear(parameters.reward_sensitivity),
         linear(parameters.speak_propensity),
         linear(parameters.fear_of_isolation),
+        linear(parameters.work_diligence),
     )
 
 
@@ -363,6 +398,7 @@ def _listed(parameters: ListedParameters) -> ListedPersonality:
             "extraversion": profile.extraversion,
             "agreeableness": profile.agreeableness,
             "neuroticism": profile.neuroticism,
+            "conscientiousness": profile.conscientiousness,
         }
         for profile in parameters.profiles
     )
