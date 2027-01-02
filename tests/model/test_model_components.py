@@ -63,6 +63,8 @@ def test_every_extension_point_has_its_built_in_components() -> None:
         "proxy_trigger": ("participation", "silence"),
         "reading_habit": ("last_messages", "recent", "unread"),
         "reinforcement": ("climate",),
+        "task_assignment": ("by_competence", "in_order", "individual"),
+        "task_model": ("competence_gap", "none"),
         "work_rhythm": ("synchronous",),
     }
     assert [preset.name for preset in registry.presets] == [

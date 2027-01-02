@@ -29,6 +29,7 @@ LAWS = {
     "extraversion": BetaDistribution(0.5, 0.15),
     "agreeableness": BetaDistribution(0.5, 0.15),
     "neuroticism": BetaDistribution(0.5, 0.15),
+    "conscientiousness": BetaDistribution(0.5, 0.15),
 }
 PROFILE = {"extraversion": 0.1, "agreeableness": 0.2, "neuroticism": 0.3}
 
@@ -61,12 +62,15 @@ def test_big_five_translates_each_trait_into_its_parameters() -> None:
     extraversion = traits.profile["extraversion"]
     agreeableness = traits.profile["agreeableness"]
     neuroticism = traits.profile["neuroticism"]
-    assert set(traits.profile) == {"extraversion", "agreeableness", "neuroticism"}
+    conscientiousness = traits.profile["conscientiousness"]
+    assert set(traits.profile) == set(BIG_FIVE) - {"openness"}
+    assert 0 < conscientiousness < 1
     assert 0 < extraversion < 1 and 0 < agreeableness < 1 and 0 < neuroticism < 1
     assert traits.proxy_sensitivity == agreeableness
     assert traits.reward_sensitivity == extraversion
     assert traits.speak_propensity == extraversion
     assert traits.fear_of_isolation == neuroticism
+    assert traits.work_diligence == conscientiousness
 
 
 def test_big_five_always_takes_five_seeds_from_the_stream() -> None:
@@ -86,7 +90,8 @@ def test_changing_the_law_of_a_trait_keeps_the_draws_of_the_others() -> None:
 
 
 @pytest.mark.parametrize(
-    ("trait", "position"), [("extraversion", 2), ("agreeableness", 3), ("neuroticism", 4)]
+    ("trait", "position"),
+    [("conscientiousness", 1), ("extraversion", 2), ("agreeableness", 3), ("neuroticism", 4)],
 )
 def test_each_trait_is_drawn_from_its_own_seed(trait: str, position: int) -> None:
     seeds = rng().integers(0, 2**63, size=5, dtype=np.int64)
@@ -96,15 +101,16 @@ def test_each_trait_is_drawn_from_its_own_seed(trait: str, position: int) -> Non
     assert BigFivePersonality(LAWS).traits(0, rng()).profile[trait] == expected
 
 
-def test_drawing_neuroticism_kept_the_draws_of_extraversion_and_agreeableness() -> None:
-    # Before step 6.4, only E and A were drawn, each from its own seed of the five.
+def test_drawing_a_new_trait_kept_the_draws_of_the_others() -> None:
+    # Before step 6.4, only E and A were drawn, then N until step 6.5, each from its own
+    # seed of the five.
     stream = rng()
     seeds = stream.integers(0, 2**63, size=5, dtype=np.int64)
     before = {
         name: BetaDistribution(0.5, 0.15).draw(
             np.random.Generator(np.random.PCG64DXSM(int(seeds[position])))
         )
-        for name, position in (("extraversion", 2), ("agreeableness", 3))
+        for name, position in (("extraversion", 2), ("agreeableness", 3), ("neuroticism", 4))
     }
     profile = BigFivePersonality(LAWS).traits(0, rng()).profile
     assert {name: profile[name] for name in before} == before
@@ -126,6 +132,10 @@ def test_listed_gives_each_member_their_profile() -> None:
     assert second.profile == second_profile
     assert (second.speak_propensity, second.proxy_sensitivity) == (0.8, 0.2)
     assert second.fear_of_isolation == 0.7
+    # Conscientiousness may be left out: average diligence (ADR-0031).
+    assert second.work_diligence == 0.5
+    careful = ListedPersonality(({**PROFILE, "conscientiousness": 0.9},))
+    assert careful.traits(0, rng()).work_diligence == 0.9
     with pytest.raises(ValueError, match="lists 2 profiles, but member 2 has none"):
         mapper.traits(2, rng())
 
@@ -190,6 +200,7 @@ def test_listed_is_built_from_its_configuration() -> None:
         "extraversion": 0.5,
         "agreeableness": 0.6,
         "neuroticism": 0.7,
+        "conscientiousness": 0.5,
     }
 
 

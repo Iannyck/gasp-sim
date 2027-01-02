@@ -94,6 +94,7 @@ from gasp_sim.model.proxy import (
 from gasp_sim.model.reactions import COURAGE, REINFORCEMENT, Courage, Reinforcement
 from gasp_sim.model.reading import READING_HABIT, Reading, ReadingHabit
 from gasp_sim.model.rhythms import WORK_RHYTHM, WorkRhythm
+from gasp_sim.model.tasks import TASK_ASSIGNMENT, TASK_MODEL, TaskAssignment, TaskModel
 from gasp_sim.recording.recorder import RunRecorder
 from gasp_sim.recording.tables import Aggregator, ObservationTable, Period, SummaryTable
 from gasp_sim.registry import (
@@ -125,6 +126,8 @@ __all__ = [
     "PROXY_TRIGGER",
     "READING_HABIT",
     "REINFORCEMENT",
+    "TASK_ASSIGNMENT",
+    "TASK_MODEL",
     "WORK_RHYTHM",
     "AffectiveProxy",
     "Aggregator",
@@ -214,6 +217,8 @@ __all__ = [
     "StreamSpec",
     "Subscription",
     "SummaryTable",
+    "TaskAssignment",
+    "TaskModel",
     "TimeGrid",
     "TimeSettings",
     "Traits",

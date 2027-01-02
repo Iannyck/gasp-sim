@@ -7,6 +7,26 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Simulated work, first part, off by default (`tasks: none`): with `tasks: competence_gap`,
+  each member works on one task at a time; the gap between the difficulty of the task and
+  the competence of the member decides how long it takes, whether they become blocked and
+  whether it fails. The next task comes from the list of the team, in order or by
+  competence, or from a list for each member (`assignment`). Table `tasks`, summary `work`,
+  example `examples/configs/tasks.yaml`, extension points `task_model` and
+  `task_assignment`. Work does not change what members say yet (ADR-0031).
+- Conscientiousness, drawn for each member (`traits.conscientiousness`) or given in `listed`
+  (optional, 0.5), and the diligence at work that comes from it (`work_diligence`); they only
+  have an effect with tasks. The draws of the other traits do not change (ADR-0031).
+- Columns `conscientiousness`, `work_diligence` and `competence` at the end of `agents`
+  (table and summary).
+
+### Changed
+
+- The reference runs of the tests have these new columns and files; every former value is the
+  same.
+
 ## [0.1.1] - 2027-01-01
 
 Same model as version 0.1.0: the same configuration and the same seed give the same results,

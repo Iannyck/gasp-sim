@@ -2,7 +2,7 @@
 
 Every modelling assumption is a replaceable component, chosen by name in a configuration
 file with its own parameters (dev-conventions §9.1). A setting appears only once it has an
-effect in the model: conscientiousness and tasks come in later steps.
+effect in the model.
 
 The defaults are those of the model of this project; the ``article`` preset reconstructs
 the setting of the simulation of the article, with the proxy (independent re-implementation
@@ -57,6 +57,7 @@ from gasp_sim.model.proxy import AFFECTIVE_PROXY, register_proxies
 from gasp_sim.model.reactions import COURAGE, REINFORCEMENT, register_reactions
 from gasp_sim.model.reading import READING_HABIT, register_reading_habits
 from gasp_sim.model.rhythms import WORK_RHYTHM, register_rhythms
+from gasp_sim.model.tasks import TASK_MODEL, register_task_components
 from gasp_sim.registry import Preset, Registry
 
 __all__ = [
@@ -250,6 +251,12 @@ class GaspConfig(RunSettings):
         default_factory=_bound_later,
         description="Reactions of the members to the signal of the proxy.",
     )
+    tasks: Annotated[ComponentParameters, Slot(TASK_MODEL, default="none")] = Field(
+        description=(
+            "Simulated work of the members ('none': no tasks). Work does not change what "
+            "members say yet."
+        )
+    )
 
     @field_validator("message_types")
     @classmethod
@@ -401,6 +408,7 @@ def default_registry() -> Registry:
     register_personality_mappers(registry)
     register_proxies(registry)
     register_reactions(registry)
+    register_task_components(registry)
     registry.add_preset(ARTICLE)
     registry.add_preset(ARTICLE_THRESHOLD)
     for preset in SPEECH_MODELS:

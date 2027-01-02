@@ -90,6 +90,7 @@ personality:
   reward_sensitivity: 1.0
   speak_propensity: 0.5
   fear_of_isolation: 0.5
+  work_diligence: 0.5
 proxy:
   type: gasp
   trigger:
@@ -108,3 +109,5 @@ reactions:
     type: climate
     weight: 0.0
     bystander_share: 0.0
+tasks:
+  type: none

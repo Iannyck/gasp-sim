@@ -87,11 +87,13 @@ personality:
     extraversion: {type: beta, mean: 0.5, sd: 0.15}    # or: {type: uniform, low: 0, high: 1}
     agreeableness: {type: beta, mean: 0.5, sd: 0.15}
     neuroticism: {type: beta, mean: 0.5, sd: 0.15}
+    conscientiousness: {type: beta, mean: 0.5, sd: 0.15}   # only has an effect with tasks
   # Each parameter = low + (high - low) * its trait; by default, the trait itself.
   proxy_sensitivity: {low: 0.0, high: 1.0}   # courage at the alert, from agreeableness
   reward_sensitivity: {low: 0.0, high: 1.0}  # reinforcement by the reward, from extraversion
   speak_propensity: {low: 0.0, high: 1.0}    # propensity to speak, from extraversion
   fear_of_isolation: {low: 0.0, high: 1.0}   # fear of being judged, from neuroticism
+  work_diligence: {low: 0.0, high: 1.0}      # fewer failed tasks, from conscientiousness
 
 proxy:                           # the affective proxy; "proxy: none" for the control condition
   type: gasp                     # the dog of the article: napping, waiting (sad), celebrating
@@ -115,6 +117,9 @@ reactions:                       # how members react to the signal of the proxy
     type: climate                # the happy dog moves impressions of the climate towards 1...
     weight: 0.0                  # ...by this share of the gap (0: no reinforcement)
     bystander_share: 0.0         # share of the effect for members who did not write
+
+tasks: none                      # simulated work of the members; or: competence_gap (see
+                                 # tasks.yaml). Work does not change what members say yet
 
 recording:
   level: full                    # full: every table; summary: summaries only

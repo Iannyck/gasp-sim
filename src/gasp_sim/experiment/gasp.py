@@ -5,12 +5,14 @@ recording layer (ADR-0015); this module declares how a GASP run is built from a 
 configuration and what is recorded:
 
 - observation tables (level ``full``): ``agents``, ``message_types``, ``consultations``,
-  ``messages``, ``intentions``, ``climate``, ``proxy_states`` (empty without proxy);
+  ``messages``, ``intentions``, ``climate``, ``proxy_states`` (empty without proxy),
+  ``tasks`` (empty without tasks);
 - summaries (both levels): ``windows`` (one row per time window), ``run`` (one row per
   run), ``agent_run`` (one row per member and run), ``types`` (one row per message type
   and run) and ``agents`` (one row per member, as at the start of the run: the columns of
   the table ``agents`` without the time, so that the traits of the members are kept at the
-  level ``summary``, ADR-0026).
+  level ``summary``, ADR-0026) and ``work`` (one row per member and run, no row without
+  tasks, ADR-0031).
 
 The *mean participation* of a period is the mean, over the updates of the climate of the
 team during the period, of the participation used for the update (members who wrote during
@@ -30,6 +32,7 @@ The *metrics* compared between the conditions of an experiment (ADR-0024) are de
 from __future__ import annotations
 
 import dataclasses
+import math
 import typing
 import warnings
 from collections.abc import Iterator, Sequence
@@ -73,6 +76,7 @@ from gasp_sim.model.observations import (
     MessagePosted,
     MessageTypeDescribed,
     ProxyEvaluated,
+    TaskEnded,
 )
 from gasp_sim.model.perception import CLIMATE_PERCEPTION
 from gasp_sim.model.personality import PERSONALITY_MAPPER, ListedPersonality
@@ -81,6 +85,7 @@ from gasp_sim.model.proxy import AFFECTIVE_PROXY, CELEBRATING, WAITING
 from gasp_sim.model.reactions import AUTHOR, BYSTANDER, COURAGE, REINFORCEMENT
 from gasp_sim.model.reading import READING_HABIT
 from gasp_sim.model.rhythms import WORK_RHYTHM
+from gasp_sim.model.tasks import COMPLETED, FAILED, ONGOING, TASK_MODEL
 from gasp_sim.recording.tables import ObservationTable, Period, SummaryTable
 
 __all__ = [
@@ -96,6 +101,8 @@ __all__ = [
     "ParticipationSummary",
     "TypeRunRow",
     "TypeRunSummary",
+    "WorkRow",
+    "WorkSummary",
     "build_message_types",
     "build_model",
     "check_config",
@@ -136,6 +143,7 @@ def build_model(loaded: LoadedConfig[GaspConfig]) -> GaspModel:
             participation_window_hours=config.participation_window_hours,
             grid=config.time.grid(),
             mode=config.random_stream_mode(),
+            tasks=registry.create(TASK_MODEL, config.tasks),
         )
 
 
@@ -863,6 +871,68 @@ class TypeRunSummary:
             )
 
 
+@dataclass(frozen=True, slots=True)
+class WorkRow:
+    """Work of one member over the whole run."""
+
+    agent: int = field(metadata={"description": "Member of the team, from 0."})
+    completed: int = field(metadata={"description": "Tasks completed.", "unit": "task"})
+    failed: int = field(metadata={"description": "Tasks that failed at their end.", "unit": "task"})
+    ongoing: int = field(
+        metadata={
+            "description": "Tasks still under way at the end of the run (at most 1).",
+            "unit": "task",
+        }
+    )
+    blockages: int = field(
+        metadata={"description": "Tasks during which the member became blocked.", "unit": "task"}
+    )
+    worked_hours: float = field(
+        metadata={"description": "Hours of work done on the tasks.", "unit": "hour"}
+    )
+    blocked_hours: float = field(
+        metadata={"description": "Hours during which the member was blocked.", "unit": "hour"}
+    )
+    mean_gap: float | None = field(
+        metadata={
+            "description": (
+                "Mean, over the tasks of the member, of difficulty minus competence "
+                "(positive: too hard for them)."
+            ),
+            "unit": "1",
+        }
+    )
+
+
+class WorkSummary:
+    """Aggregator of :class:`WorkRow`: one row per member; no row without tasks."""
+
+    def __init__(self) -> None:
+        self._tasks: dict[int, list[TaskEnded]] = {}
+
+    def observe(self, observation: object) -> None:
+        """Take one observation into account."""
+        if isinstance(observation, AgentDescribed) and observation.competence is not None:
+            self._tasks[observation.agent] = []
+        elif isinstance(observation, TaskEnded):
+            self._tasks[observation.agent].append(observation)
+
+    def rows(self, period: Period) -> Iterator[WorkRow]:
+        """Return one row per member."""
+        for agent, tasks in self._tasks.items():
+            statuses = [task.status for task in tasks]
+            yield WorkRow(
+                agent=agent,
+                completed=statuses.count(COMPLETED),
+                failed=statuses.count(FAILED),
+                ongoing=statuses.count(ONGOING),
+                blockages=sum(task.blocked_tick is not None for task in tasks),
+                worked_hours=math.fsum(task.worked_hours for task in tasks),
+                blocked_hours=math.fsum(task.blocked_hours for task in tasks),
+                mean_gap=_mean([task.gap for task in tasks]),
+            )
+
+
 def _mean(values: Sequence[float]) -> float | None:
     return sum(values) / len(values) if values else None
 
@@ -888,6 +958,12 @@ TABLES = (
         "proxy_states",
         ProxyEvaluated,
         "One row per evaluation of the proxy; empty without proxy.",
+    ),
+    ObservationTable(
+        "tasks",
+        TaskEnded,
+        "One row per task, when it is completed or fails or, if still under way, at the end "
+        "of the run; empty without tasks.",
     ),
 )
 
@@ -930,6 +1006,13 @@ SUMMARIES = (
             "One row per member of the team, as at the start of the run: the table 'agents' "
             "without the time, kept at both levels."
         ),
+    ),
+    SummaryTable(
+        "work",
+        WorkRow,
+        WorkSummary,
+        per="run",
+        description="Work of each member over the whole run; empty without tasks.",
     ),
 )
 
