@@ -171,8 +171,12 @@ one who answers.
 The article has no tasks, and no value comes from data. In this model speaking helps work
 *by construction*: it can tell how much silence costs under its assumptions, not that
 silence has a cost in real teams. Results are in `tables/tasks.csv` (one row per task),
-`summary/work.csv` (one row per member) and the column `reply_to` of `tables/messages.csv`;
-`gasp-sim analyze` does not compare them yet.
+`summary/work.csv` (one row per member) and the column `reply_to` of `tables/messages.csv`.
+
+The experiment `examples/experiments/work_and_silence.yaml` compares a team without the dog,
+the same team if nobody ever writes, and the team with the dog. `gasp-sim analyze` gives the
+tasks completed per member, the share of tasks that failed, the share of the time blocked,
+the share of the blockages with a request for help, and the hours until the request.
 
 ### Running an experiment
 
@@ -269,12 +273,13 @@ inside the experiment:
   effect of a condition is larger in that cell (an interaction);
 - `members.csv`: one row per member of every run, with the condition, the cell, the seed,
   the traits of the member (psychological safety, Big Five profile and the parameters
-  derived from it) and its speech over the whole run;
+  derived from it), its speech and, with tasks, its work over the whole run;
 - `member_differences.csv`: every member compared between each condition and the
   baseline in the runs of the same repetition: speech per consultation and messages, in
   both conditions, and their difference. A member is compared only when its traits are
   the same in both runs; if a condition changes how members are drawn, the difference is
   left empty and the command says so;
+  With tasks, the tasks completed and the hours blocked are compared too;
 - with groups of members (see below) and a reference cell, `member_cell_differences.csv`:
   every group in every cell against the same members in the reference cell, and with
   contrasts, `member_group_differences.csv`: two groups of the same cell, one against the

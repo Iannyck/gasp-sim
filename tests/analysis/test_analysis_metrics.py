@@ -14,6 +14,7 @@ from gasp_sim.analysis.metrics import (
     PeriodMean,
     PositionedMetric,
     Ratio,
+    RowMean,
     RunTables,
     RunValue,
     WarmupError,
@@ -164,6 +165,24 @@ def test_a_ratio_needs_its_group_column() -> None:
 def test_a_group_with_an_empty_name() -> None:
     metric = Ratio("rate", "Rate.", "t", ("n",), ("d",), group="g")
     assert metric.values(RunTables({"t": [{"g": None, "n": 1, "d": 2}]}), 0) == {"": 0.5}
+
+
+def test_an_optional_column_counts_as_0_when_it_was_not_recorded() -> None:
+    row = {"a": 1, "b": 3}
+    metric = Ratio("r", "", "t", ("a", "new"), ("b", "new"), optional=("new",))
+    assert metric.values(RunTables({"t": [row]}), 0) == {SINGLE: pytest.approx(1 / 3)}
+    assert metric.values(RunTables({"t": [{**row, "new": 1}]}), 0) == {SINGLE: 0.5}
+    with pytest.raises(MetricError, match="no column 'new'"):
+        Ratio("r", "", "t", ("a", "new"), ("b",)).values(RunTables({"t": [row]}), 0)
+
+
+def test_the_mean_of_the_rows() -> None:
+    metric = RowMean("mean", "Mean.", "members", "spoke")
+    # Values 4 and 0 (the empty cell is left out).
+    assert metric.values(RUN, 0) == {SINGLE: 2.0}
+    assert metric.values(RunTables({}), 0) == {SINGLE: None}
+    assert metric.summaries == ("members",)
+    assert not metric.proportion and not metric.per_window
 
 
 def test_a_weighted_mean() -> None:

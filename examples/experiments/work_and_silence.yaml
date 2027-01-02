@@ -1,0 +1,35 @@
+# Experiment: what silence costs the work of a team, and what the proxy GASP gives back,
+# under the assumptions of the model (ADR-0032, ADR-0033).
+#
+# 100 repetitions, paired: each seed gives the same team and the same tasks in the four
+# conditions. The article has no tasks: nothing here is compared with it.
+#
+#   uv run gasp-sim experiment examples/experiments/work_and_silence.yaml --dry-run
+#   uv run gasp-sim experiment examples/experiments/work_and_silence.yaml
+#   uv run gasp-sim analyze results/work_and_silence-YYYYMMDD-HHMMSS
+#
+# Read first: in this model speaking helps work *by construction*, since an answer ends a
+# blockage. The experiment tells how much silence costs under these assumptions, not that it
+# has a cost in real teams.
+#
+# The metrics of work are at the end of paired_differences.csv: tasks completed per member,
+# share of tasks that failed, share of the time blocked, share of the blockages with a
+# request for help, and hours until the request.
+
+name: work_and_silence
+base: ../configs/work.yaml
+seeds: {first: 1, count: 100}
+
+conditions:
+  control: {proxy: none}         # no affective proxy
+  mute:                          # nobody ever writes: the cost of a complete silence
+    proxy: none
+    expression.intercept: -100.0
+  gasp_silence: {}               # the base as it is: the dog is sad when nobody writes
+  gasp_participation:            # the dog is sad when fewer than half of the members write
+    proxy: {type: gasp, trigger: {type: participation, threshold: 0.5}}
+
+recording: {window_hours: 8}
+
+analysis:
+  baseline: control

@@ -30,3 +30,17 @@ def test_example_experiments_are_valid(
     # One time window per cycle of consultations, for the curves of the analysis.
     assert experiment.settings.recording == {"window_hours": 0.5}
     assert experiment.settings.analysis.baseline == "control"
+
+
+def test_the_experiment_on_work_and_silence() -> None:
+    experiment = load_experiment(EXAMPLES / "work_and_silence.yaml")
+    assert check_experiment(GASP, experiment) == ()
+    assert tuple(experiment.settings.conditions) == (
+        "control",
+        "mute",
+        "gasp_silence",
+        "gasp_participation",
+    )
+    assert len(experiment.runs()) == 400
+    assert experiment.base_path.resolve() == Path("examples/configs/work.yaml").resolve()
+    assert experiment.settings.analysis.baseline == "control"

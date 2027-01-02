@@ -19,8 +19,8 @@ These summaries cover the whole run: their columns cannot exclude a warm-up.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 
 from gasp_sim.analysis.core import Design, RunInfo
 from gasp_sim.analysis.metrics import RunTables, Value
@@ -84,6 +84,22 @@ class MemberSummaries:
     def summaries(self) -> tuple[str, ...]:
         """Every summary read: the traits, then the results."""
         return (self.traits, *self.results)
+
+    def without(
+        self, absent: Collection[str], columns: Mapping[str, Sequence[str]]
+    ) -> MemberSummaries:
+        """Return the same summaries without the results ``absent`` and what they compare.
+
+        Used when the members of an experiment have no such results, such as their work in
+        a team without tasks (ADR-0033). ``columns`` gives the columns of every summary.
+        """
+        lost = {name for summary in self.results if summary in absent for name in columns[summary]}
+        return replace(
+            self,
+            results=tuple(name for name in self.results if name not in absent),
+            compared=tuple(name for name in self.compared if name not in lost),
+            proportions=tuple(name for name in self.proportions if name not in lost),
+        )
 
 
 @dataclass(frozen=True, slots=True)
