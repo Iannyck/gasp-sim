@@ -26,4 +26,4 @@ body:
     id: version
     attributes:
       label: Version of gasp-sim, if it matters
-      placeholder: "0.1.0"
+      placeholder: "0.1.1"

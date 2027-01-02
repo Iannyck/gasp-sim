@@ -13,9 +13,9 @@ body:
     attributes:
       label: Version of gasp-sim
       description: >-
-        The release you downloaded (for example 0.1.0), or the version printed by
+        The release you downloaded (for example 0.1.1), or the version printed by
         `uv run gasp-sim --version`.
-      placeholder: "0.1.0"
+      placeholder: "0.1.1"
     validations:
       required: true
   - type: dropdown
