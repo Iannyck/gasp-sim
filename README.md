@@ -124,7 +124,9 @@ modelling assumptions are described in
 [`docs/adr/0022-social-risk-fear-of-isolation-and-speech-baseline.md`](docs/adr/0022-social-risk-fear-of-isolation-and-speech-baseline.md)
 (the social risk of messages and the fear of isolation) and
 [`docs/adr/0031-simulated-work.md`](docs/adr/0031-simulated-work.md) (tasks) and
-[`docs/adr/0032-work-and-speech.md`](docs/adr/0032-work-and-speech.md) (help).
+[`docs/adr/0032-work-and-speech.md`](docs/adr/0032-work-and-speech.md) (help) and
+[`docs/adr/0034-distraction-by-the-proxy.md`](docs/adr/0034-distraction-by-the-proxy.md)
+(distraction).
 
 ### Choosing a speech model
 
@@ -177,6 +179,14 @@ The experiment `examples/experiments/work_and_silence.yaml` compares a team with
 the same team if nobody ever writes, and the team with the dog. `gasp-sim analyze` gives the
 tasks completed per member, the share of tasks that failed, the share of the time blocked,
 the share of the blockages with a request for help, and the hours until the request.
+
+The dog also has a cost: a member who sees it awake, sad or happy, loses a share of their
+time at work until they next consult the channel (`reactions.distraction`, 5 % for the most
+sensitive member, about half for an average one). It costs nothing while it sleeps. The
+article names this limitation without giving any size, and **this share largely decides
+whether the dog helps or harms the work**: do not draw a conclusion from one value. The
+experiment `examples/experiments/distraction.yaml` runs several shares and shows where the
+balance tips; to leave the distraction out, set `alert_share` and `reward_share` to 0.
 
 ### Running an experiment
 

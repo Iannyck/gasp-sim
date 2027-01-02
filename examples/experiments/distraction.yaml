@@ -1,0 +1,47 @@
+# Experiment: how distracting can the dog be before it costs more work than it gives back?
+# (ADR-0034), under the assumptions of the model.
+#
+# The dog gives members the courage to ask for help, and help ends blockages; but a member
+# who sees it awake (sad or happy) loses a share of their time at work. Nothing tells how
+# large this share is: the article only speaks of "a small degree of cognitive distraction
+# for some users". The experiment therefore looks for the share at which the balance tips,
+# instead of answering yes or no for one value.
+#
+# 400 repetitions, paired: each seed gives the same team and the same tasks in the three
+# conditions and for the five shares. 6000 runs: choose the number of processes with --jobs.
+#
+#   uv run gasp-sim experiment examples/experiments/distraction.yaml --dry-run
+#   uv run gasp-sim experiment examples/experiments/distraction.yaml
+#   uv run gasp-sim analyze results/distraction-YYYYMMDD-HHMMSS
+#
+# Read first: figures/across_tasks_completed_per_member (tasks completed by a member, along
+# the shares) and the same rows of cells.csv. The share is the one of a member of
+# sensitivity 1; an average member (sensitivity 0.5) loses half of it. The control condition
+# is the same in the five cells: without a dog, nobody is distracted.
+
+name: distraction
+base: ../configs/work.yaml
+seeds: {first: 1, count: 400}
+
+conditions:
+  control: {proxy: none}         # no affective proxy
+  gasp_silence: {}               # the dog is sad when nobody writes: rarely awake
+  gasp_participation:            # the dog is sad when fewer than half of the members write:
+                                 # awake most of the time
+    proxy: {type: gasp, trigger: {type: participation, threshold: 0.5}}
+
+grid:
+  share:                         # the same share for the sad and for the happy dog
+    set:
+      - {reactions.distraction.alert_share: 0.0, reactions.distraction.reward_share: 0.0}
+      - {reactions.distraction.alert_share: 0.01, reactions.distraction.reward_share: 0.01}
+      - {reactions.distraction.alert_share: 0.02, reactions.distraction.reward_share: 0.02}
+      - {reactions.distraction.alert_share: 0.05, reactions.distraction.reward_share: 0.05}
+      - {reactions.distraction.alert_share: 0.1, reactions.distraction.reward_share: 0.1}
+    labels: ["0", "0.01", "0.02", "0.05", "0.1"]
+
+recording: {window_hours: 8}
+
+analysis:
+  baseline: control
+  cell_metrics: [tasks_completed_per_member, distracted_time_share, participation]

@@ -1,11 +1,12 @@
-"""Reactions of the members to the signal of the proxy (``courage``, ``reinforcement``, ODD 7.5).
+"""Reactions of the members to the signal of the proxy (ODD 7.5).
 
 The reactions belong to the members, not to the proxy (ADR-0005): the same signal can move
 members differently, according to their sensitivities (:mod:`gasp_sim.model.personality`).
-Both mechanisms are modelling assumptions; the article only says that the sad dog
-"encourages re-engagement by increasing the probability that team members participate"
-and that the happy dog gives "immediate feedback, rewarding the user for breaking the
-Spiral of Silence" [article].
+The mechanisms are modelling assumptions. The article only says that the sad dog
+"encourages re-engagement by increasing the probability that team members participate",
+that the happy dog gives "immediate feedback, rewarding the user for breaking the Spiral
+of Silence", and, among its limitations, that the dog may cause "a small degree of
+cognitive distraction for some users" [article].
 
 Courage (the alert acts *before* speaking)
 ------------------------------------------
@@ -36,6 +37,18 @@ memory, like any impression. It is applied once per episode, so that it does not
 how often a member consults. With ``weight`` 0 (default) the reward changes nothing.
 Reinforcement needs an impression of one's own: with the ``shared`` perception, a weight
 above 0 is an error.
+
+Distraction (the signal costs time at work)
+-------------------------------------------
+A member who sees a signal at a consultation loses a share of their time at work until the
+next one (component ``share``, ADR-0034)::
+
+    alert_share * proxy_sensitivity      while the last signal seen is the alert
+    reward_share * reward_sensitivity    while it is the reward
+
+The dog costs nothing while it sleeps (no signal). The same sensitivities decide how much a
+member is helped and how much they are distracted: paying attention to the dog does both
+[modelling assumption]. Without tasks, distraction has no effect.
 """
 
 from __future__ import annotations
@@ -53,17 +66,21 @@ __all__ = [
     "AUTHOR",
     "BYSTANDER",
     "COURAGE",
+    "DISTRACTION",
     "REINFORCEMENT",
     "ClimateCourage",
     "ClimateCourageParameters",
     "ClimateReinforcement",
     "ClimateReinforcementParameters",
     "Courage",
+    "Distraction",
     "FearCourage",
     "FearCourageParameters",
     "LogOddsCourage",
     "LogOddsCourageParameters",
     "Reinforcement",
+    "ShareDistraction",
+    "ShareDistractionParameters",
     "register_reactions",
 ]
 
@@ -97,6 +114,19 @@ class Reinforcement(Protocol):
         """Return the impression after the reward, in [0, 1]."""
 
 
+@runtime_checkable
+class Distraction(Protocol):
+    """How much of their time at work a member loses to the proxy (``distraction``)."""
+
+    def lost_share(
+        self, *, alert: bool, reward: bool, proxy_sensitivity: float, reward_sensitivity: float
+    ) -> float:
+        """Return the share of the time at work lost until the next consultation, in [0, 1].
+
+        Called at each consultation with the signal the member sees.
+        """
+
+
 #: Extension point of the reactions to the alert.
 COURAGE: ExtensionPoint[Courage] = ExtensionPoint(
     "courage",
@@ -109,6 +139,14 @@ REINFORCEMENT: ExtensionPoint[Reinforcement] = ExtensionPoint(
     "reinforcement",
     Reinforcement,
     summary="How the reward of the proxy changes a member's impression of the climate.",
+)
+
+
+#: Extension point of the cost of the signal for the work of the members.
+DISTRACTION: ExtensionPoint[Distraction] = ExtensionPoint(
+    "distraction",
+    Distraction,
+    summary="How much of their time at work a member loses when they see the proxy awake.",
 )
 
 
@@ -173,6 +211,30 @@ class ClimateReinforcementParameters(ComponentParameters):
         description=(
             "Share of the effect received by the members who did not write during the "
             "episode (0: none; 1: as much as the authors)."
+        ),
+    )
+
+
+class ShareDistractionParameters(ComponentParameters):
+    """A member who sees a signal loses a share of their time at work."""
+
+    alert_share: float = Field(
+        default=0.05,
+        ge=0,
+        le=1,
+        description=(
+            "Share of the time at work lost by a member of sensitivity 1 after a consultation "
+            "where they see the alert, until the next one (0: no distraction). With the Big "
+            "Five, the average member (sensitivity about 0.5) loses about half of it. No "
+            "effect without tasks."
+        ),
+    )
+    reward_share: float = Field(
+        default=0.05,
+        ge=0,
+        le=1,
+        description=(
+            "The same for the reward (dog celebrating), with the sensitivity to the reward."
         ),
     )
 
@@ -258,6 +320,23 @@ class ClimateReinforcement:
         return impression + self.weight * sensitivity * share * (1 - impression)
 
 
+@dataclass(frozen=True, slots=True)
+class ShareDistraction:
+    """Lose ``alert_share`` or ``reward_share``, times the sensitivity to that signal."""
+
+    alert_share: float = 0.05
+    reward_share: float = 0.05
+
+    def lost_share(
+        self, *, alert: bool, reward: bool, proxy_sensitivity: float, reward_sensitivity: float
+    ) -> float:
+        """Return the share lost; the larger one if a proxy gives both signals at once."""
+        return max(
+            self.alert_share * proxy_sensitivity if alert else 0.0,
+            self.reward_share * reward_sensitivity if reward else 0.0,
+        )
+
+
 def _climate_courage(parameters: ClimateCourageParameters) -> ClimateCourage:
     return ClimateCourage(parameters.weight)
 
@@ -274,6 +353,10 @@ def _climate_reinforcement(parameters: ClimateReinforcementParameters) -> Climat
     return ClimateReinforcement(parameters.weight, parameters.bystander_share)
 
 
+def _share_distraction(parameters: ShareDistractionParameters) -> ShareDistraction:
+    return ShareDistraction(parameters.alert_share, parameters.reward_share)
+
+
 def register_reactions(registry: Registry) -> None:
     """Add the extension points of the reactions and their components to ``registry``."""
     registry.add_extension_point(COURAGE)
@@ -284,4 +367,8 @@ def register_reactions(registry: Registry) -> None:
     registry.register(
         REINFORCEMENT,
         Component("climate", ClimateReinforcementParameters, _climate_reinforcement),
+    )
+    registry.add_extension_point(DISTRACTION)
+    registry.register(
+        DISTRACTION, Component("share", ShareDistractionParameters, _share_distraction)
     )

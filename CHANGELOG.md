@@ -27,6 +27,12 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   hours until the request; `members.csv` and the comparisons of members include their work.
   Example experiment `examples/experiments/work_and_silence.yaml`. Kind of metric `RowMean`
   (ADR-0033).
+- The proxy distracts members from their work: a member who sees it awake (sad or happy) at a
+  consultation loses a share of their time at work until the next one, in proportion to their
+  sensitivity (`reactions.distraction`, shares of 0.05 by default). No effect without tasks.
+  Extension point `distraction`, column `distracted_hours` at the end of `tasks` and `work`,
+  metric `distracted_time_share`, example experiment `examples/experiments/distraction.yaml`
+  (ADR-0034).
 - Columns about help at the end of `messages` (`reply_to`), `tasks`, `work` and `types`
   (`resolved`).
 - Conscientiousness, drawn for each member (`traits.conscientiousness`) or given in `listed`
@@ -43,6 +49,8 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (ADR-0033).
 - The metric `silence_share` counts the intentions that had no point any more (`resolved`),
   which only exist with the preset `work`.
+- With tasks, `blocked_time_share` counts the hours lost to the proxy among the hours of the
+  members.
 - The reference runs of the tests have these new columns and files; every former value is the
   same.
 

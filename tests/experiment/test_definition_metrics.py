@@ -52,6 +52,7 @@ def test_the_metrics_of_gasp() -> None:
         "blocked_time_share",
         "help_request_share",
         "hours_to_help_request",
+        "distracted_time_share",
     ]
     assert [metric.name for metric in METRICS if metric.per_window] == names[:5]
     assert [metric.name for metric in METRICS if metric.proportion] == [
@@ -64,6 +65,7 @@ def test_the_metrics_of_gasp() -> None:
         "task_failure_share",
         "blocked_time_share",
         "help_request_share",
+        "distracted_time_share",
     ]
     # Every metric but those per message type can be compared across cells (ADR-0027).
     assert GASP.single_value_metrics() == tuple(

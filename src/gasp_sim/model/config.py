@@ -60,7 +60,7 @@ from gasp_sim.model.perception import CLIMATE_PERCEPTION, register_perceptions
 from gasp_sim.model.personality import PERSONALITY_MAPPER, register_personality_mappers
 from gasp_sim.model.policies import EXPRESSION_POLICY, register_expression_policies
 from gasp_sim.model.proxy import AFFECTIVE_PROXY, register_proxies
-from gasp_sim.model.reactions import COURAGE, REINFORCEMENT, register_reactions
+from gasp_sim.model.reactions import COURAGE, DISTRACTION, REINFORCEMENT, register_reactions
 from gasp_sim.model.reading import READING_HABIT, register_reading_habits
 from gasp_sim.model.rhythms import WORK_RHYTHM, register_rhythms
 from gasp_sim.model.tasks import TASK_MODEL, register_task_components
@@ -108,6 +108,12 @@ class Reactions(ConfigSection):
         description=(
             "How the reward of the proxy (dog celebrating) changes a member's impression "
             "of the climate."
+        )
+    )
+    distraction: Annotated[ComponentParameters, Slot(DISTRACTION, default="share")] = Field(
+        description=(
+            "How much of their time at work a member loses when they see the proxy awake (dog "
+            "waiting or celebrating). No effect without tasks."
         )
     )
 
@@ -425,12 +431,14 @@ WORK = Preset(
         "expression_policy": "independent",
         "expression": {"type": "logistic", "intercept": WORK_INTERCEPT},
         "tasks": "competence_gap",
+        # The default, named here so that an experiment can vary its shares.
+        "reactions": {"distraction": {"type": "share"}},
     },
     summary=(
         "Simulated work linked to speech: members work on tasks, a blocked member may ask for "
         "help, more competent colleagues may answer, and a finished task gives news; the other "
-        "types as in 'intentions'; intercept -0.6. Combine it with a setting: preset: "
-        "[<setting>, work]."
+        "types as in 'intentions'; the proxy distracts members from their work; intercept "
+        "-0.6. Combine it with a setting: preset: [<setting>, work]."
     ),
 )
 

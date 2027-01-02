@@ -174,3 +174,49 @@ def test_impossible_values_of_a_component_are_errors() -> None:
         team(CompetenceGapTasks(ConstantDistribution(2.0), LAW))
     with pytest.raises(ValueError, match="becoming blocked must be a number in"):
         run(team(CompetenceGapTasks(HALF, HALF, blocking=1.0 + 1e-9)), 1)
+
+
+# --------------------------------------------------------------------------- distraction
+
+
+@pytest.mark.parametrize("share", [0.05, 0.1, 0.25, 1 / 3, 0.5])
+def test_a_lost_share_adds_up_to_whole_ticks(share: float) -> None:
+    work = team(PLAIN, size=2)
+    work.distract(0, share)
+    ended = run(work, 960)
+    lost = [sum(task.distracted_hours for task in ended if task.agent == agent) for agent in (0, 1)]
+    assert lost == [pytest.approx(GRID.ticks_to_hours(int(960 * share + 1e-6))), 0.0]
+    worked = [sum(task.worked_hours for task in ended if task.agent == agent) for agent in (0, 1)]
+    assert worked[0] == pytest.approx(80 - lost[0]) and worked[1] == pytest.approx(80)
+
+
+def test_a_member_who_loses_all_their_time_does_nothing_until_it_ends() -> None:
+    work = team(PLAIN, size=1)
+    work.distract(0, 1.0)
+    assert [work.advance(tick) for tick in range(10)] == [[]] * 10
+    work.distract(0, 0.0)
+    (first, *_) = [task for tick in range(10, 30) for task in work.advance(tick)]
+    # One hour of work, after ten ticks lost.
+    assert (first.tick, first.worked_hours) == (21, 1.0)
+    assert first.distracted_hours == pytest.approx(10 / 12)
+
+
+def test_distraction_also_slows_the_help_and_the_search_for_a_way_out() -> None:
+    tasks = Scripted(HALF, HALF, base_hours=1.0, blocking=1.0, failure=0.0)
+    quiet, distracted = team(tasks, size=1), team(tasks, size=1)
+    distracted.distract(0, 0.5)
+    for work in (quiet, distracted):
+        work.spend_helping(0, 0.5)
+    before, after = run(quiet, 100)[0], run(distracted, 100)[0]
+    assert before.helping_hours == after.helping_hours == 0.5
+    assert before.blocked_hours == after.blocked_hours == 0.5
+    assert before.worked_hours == after.worked_hours == 1.0
+    # Two hours without the dog; one tick in two is lost with it.
+    assert (before.tick, before.distracted_hours) == (23, 0.0)
+    assert (after.tick, after.distracted_hours) == (46, pytest.approx(23 / 12))
+
+
+@pytest.mark.parametrize("share", [-0.1, 1.5, float("nan")])
+def test_a_lost_share_out_of_range_is_an_error(share: float) -> None:
+    with pytest.raises(ValueError, match="share of the time lost to the proxy"):
+        team(PLAIN).distract(0, share)

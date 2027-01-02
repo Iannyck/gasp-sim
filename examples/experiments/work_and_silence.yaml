@@ -1,5 +1,6 @@
 # Experiment: what silence costs the work of a team, and what the proxy GASP gives back,
-# under the assumptions of the model (ADR-0032, ADR-0033).
+# under the assumptions of the model (ADR-0032, ADR-0033). The dog also distracts members from
+# their work (ADR-0034): how much is varied in distraction.yaml.
 #
 # 100 repetitions, paired: each seed gives the same team and the same tasks in the four
 # conditions. The article has no tasks: nothing here is compared with it.
@@ -14,7 +15,7 @@
 #
 # The metrics of work are at the end of paired_differences.csv: tasks completed per member,
 # share of tasks that failed, share of the time blocked, share of the blockages with a
-# request for help, and hours until the request.
+# request for help, hours until the request, and share of the time lost to the dog.
 
 name: work_and_silence
 base: ../configs/work.yaml

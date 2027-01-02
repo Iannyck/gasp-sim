@@ -510,3 +510,12 @@ class TaskEnded:
             "unit": "hour",
         }
     )
+    distracted_hours: float = field(
+        metadata={
+            "description": (
+                "Hours lost to the proxy while this task was under way (distraction); the task "
+                "did not progress meanwhile."
+            ),
+            "unit": "hour",
+        }
+    )

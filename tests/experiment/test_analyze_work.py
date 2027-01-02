@@ -19,6 +19,7 @@ WORK_METRICS = [
     "blocked_time_share",
     "help_request_share",
     "hours_to_help_request",
+    "distracted_time_share",
 ]
 CONDITIONS = (
     "conditions:\n  control: {proxy: none}\n"
@@ -103,11 +104,12 @@ def test_the_metrics_of_work_are_those_of_the_summary(
         def total(*columns: str, mine: list[dict[str, str]] = mine) -> float:
             return sum(float(row[column]) for row in mine for column in columns)
 
+        hours = total("worked_hours", "blocked_hours", "helping_hours", "distracted_hours")
         expected = {
             "tasks_completed_per_member": total("completed") / len(mine),
             "task_failure_share": total("failed") / total("completed", "failed"),
-            "blocked_time_share": total("blocked_hours")
-            / total("worked_hours", "blocked_hours", "helping_hours"),
+            "blocked_time_share": total("blocked_hours") / hours,
+            "distracted_time_share": total("distracted_hours") / hours,
             "help_request_share": total("requests") / total("blockages"),
         }
         for metric, value in expected.items():
@@ -135,6 +137,24 @@ def test_a_mute_team_never_asks(analysed: ExperimentAnalysis) -> None:
     assert float(means["mute", "blocked_time_share"]) > float(
         means["control", "blocked_time_share"]
     )
+
+
+def test_work_recorded_before_the_distraction_is_analysed(
+    with_work: Path, analysed: ExperimentAnalysis, tmp_path: Path
+) -> None:
+    """Without the column, nobody lost any time: it did not exist in the model."""
+    old = tmp_path / "old"
+    shutil.copytree(with_work, old, ignore=shutil.ignore_patterns("analysis-*"))
+    file = old / "summary" / "work.csv"
+    kept = [{k: v for k, v in row.items() if k != "distracted_hours"} for row in rows(file)]
+    with file.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, list(kept[0]), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(kept)
+    analysis = analyze_experiment(GASP, old, figures=False, clock=clock)
+    values = rows(analysis.tables["run_values"])
+    lost = [row["value"] for row in values if row["metric"] == "distracted_time_share"]
+    assert lost and {float(value) for value in lost} == {0.0}
 
 
 def test_the_silence_share_counts_what_lost_its_point(

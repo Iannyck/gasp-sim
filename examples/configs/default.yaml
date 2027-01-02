@@ -117,6 +117,11 @@ reactions:                       # how members react to the signal of the proxy
     type: climate                # the happy dog moves impressions of the climate towards 1...
     weight: 0.0                  # ...by this share of the gap (0: no reinforcement)
     bystander_share: 0.0         # share of the effect for members who did not write
+  distraction:                   # only with simulated work (see tasks.yaml and work.yaml)
+    type: share                  # a member who sees the sad or the happy dog loses, until
+    alert_share: 0.05            # they next consult the channel, this share of their time at
+    reward_share: 0.05           # work x their sensitivity (sad: to the alert; happy: to the
+                                 # reward); 0: no distraction
 
 tasks: none                      # simulated work of the members; or: competence_gap (see
                                  # tasks.yaml), or the preset "work" (see work.yaml), which

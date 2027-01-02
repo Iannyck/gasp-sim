@@ -15,12 +15,15 @@ from gasp_sim.model.personality import (
 )
 from gasp_sim.model.reactions import (
     COURAGE,
+    DISTRACTION,
     REINFORCEMENT,
     ClimateCourage,
     ClimateReinforcement,
     Courage,
+    Distraction,
     LogOddsCourage,
     Reinforcement,
+    ShareDistraction,
 )
 
 
@@ -100,6 +103,7 @@ def test_reactions_and_personality_are_built_from_the_configuration() -> None:
         "seed: 1\ndays: 1\npersonality: {type: fixed, proxy_sensitivity: 0.5}\n"
         "reactions:\n  courage: {type: log_odds, weight: 1}\n"
         "  reinforcement: {type: climate, weight: 0.3, bystander_share: 0.5}\n"
+        "  distraction: {type: share, alert_share: 0.1, reward_share: 0}\n"
     )
     config = parse_config(text, GaspConfig, registry).config
     assert registry.create(PERSONALITY_MAPPER, config.personality) == FixedPersonality(0.5, 1.0)
@@ -107,6 +111,22 @@ def test_reactions_and_personality_are_built_from_the_configuration() -> None:
     assert registry.create(REINFORCEMENT, config.reactions.reinforcement) == ClimateReinforcement(
         0.3, 0.5
     )
+    distraction = registry.create(DISTRACTION, config.reactions.distraction)
+    assert distraction == ShareDistraction(0.1, 0.0)
+    assert isinstance(distraction, Distraction)
+
+
+@pytest.mark.parametrize(
+    ("alert", "reward", "expected"),
+    [(False, False, 0.0), (True, False, 0.1), (False, True, 0.05), (True, True, 0.1)],
+)
+def test_distraction_follows_the_signal_and_the_sensitivity_to_it(
+    alert: bool, reward: bool, expected: float
+) -> None:
+    lost = ShareDistraction(alert_share=0.2, reward_share=0.2).lost_share(
+        alert=alert, reward=reward, proxy_sensitivity=0.5, reward_sensitivity=0.25
+    )
+    assert lost == pytest.approx(expected)
 
 
 def test_a_short_form_selects_the_courage() -> None:
@@ -125,6 +145,8 @@ def test_a_short_form_selects_the_courage() -> None:
             "reactions: {reinforcement: {type: climate, bystander_share: 2}}\n",
             "must be at most 1",
         ),
+        ("reactions: {distraction: {type: share, alert_share: 1.1}}\n", "must be at most 1"),
+        ("reactions: {distraction: {type: share, reward_share: -0.1}}\n", "must be at least 0"),
         ("reactions: {fear: {}}\n", "fear"),
     ],
 )

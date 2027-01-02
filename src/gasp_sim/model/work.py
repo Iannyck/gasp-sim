@@ -4,17 +4,19 @@ What tasks are made of (durations, probabilities, choice of the next one) belong
 components of :mod:`gasp_sim.model.tasks`; this module keeps the state of the work of a
 team and advances it (ADR-0031). It knows nothing of the team channel: what help changes is
 told to it (:meth:`TeamWork.unblock`, :meth:`TeamWork.spend_helping`) by
-:mod:`gasp_sim.model.requests` (ADR-0032).
+:mod:`gasp_sim.model.requests` (ADR-0032). It knows nothing of the proxy either: the model
+tells it which share of their time a member loses (:meth:`TeamWork.distract`, ADR-0034).
 
 At each tick, in this order:
 
 1. the members without a task take one (several free members take their turn in a random
    order, see :meth:`TeamWork._in_turn`);
-2. each member helps a colleague, works, or stays blocked for one tick. The time spent
-   helping comes first: neither the work nor the search for a way out makes progress
-   meanwhile. A member blocked at tick *t* makes no progress from *t*, so that they can ask
-   for help at a consultation of the same tick (ADR-0007). A task finished at tick *t* is
-   reported at *t*, and the member takes the next one at *t* + 1.
+2. each member is distracted, helps a colleague, works, or stays blocked for one tick. The
+   time lost comes first, then the time spent helping: neither the work nor the search for a
+   way out makes progress meanwhile. A lost share adds up, tick after tick, until it makes a
+   whole tick: no random draw is needed. A member blocked at tick *t* makes no progress from
+   *t*, so that they can ask for help at a consultation of the same tick (ADR-0007). A task
+   finished at tick *t* is reported at *t*, and the member takes the next one at *t* + 1.
 """
 
 from __future__ import annotations
@@ -31,6 +33,9 @@ from gasp_sim.model.observations import TaskEnded
 from gasp_sim.model.tasks import COMPLETED, FAILED, ONGOING, Task, TaskList, TaskModel
 
 __all__ = ["TeamWork"]
+
+#: A lost tick is counted when the shares add up to 1, give or take the rounding of their sum.
+_WHOLE_TICK = 1 - 1e-9
 
 
 @dataclass(slots=True)
@@ -58,6 +63,7 @@ class _Work:
     helper: int | None = None
     gap_after_help: float | None = None
     helping: int = 0
+    distracted: int = 0
 
 
 class TeamWork:
@@ -98,6 +104,8 @@ class TeamWork:
         self._order_seed = int(streams.team("task_order").integers(0, 2**63, dtype=np.int64))
         self._current: list[_Work | None] = [None for _ in members]
         self._helping = [0 for _ in members]  # ticks still owed to colleagues
+        self._lost_share = [0.0 for _ in members]  # share of the time lost to the proxy
+        self._lost = [0.0 for _ in members]  # part of a tick lost so far, below 1
         self._blockages = 0
 
     def advance(self, tick: int) -> list[TaskEnded]:
@@ -108,6 +116,11 @@ class TeamWork:
         ended = []
         for agent, work in enumerate(self._current):
             assert work is not None  # every member has just been given a task
+            self._lost[agent] += self._lost_share[agent]
+            if self._lost[agent] >= _WHOLE_TICK:
+                self._lost[agent] = max(0.0, self._lost[agent] - 1)
+                work.distracted += 1
+                continue
             if self._helping[agent]:
                 self._helping[agent] -= 1
                 work.helping += 1
@@ -141,6 +154,10 @@ class TeamWork:
             for agent, work in enumerate(self._current)
             if work is not None
         ]
+
+    def distract(self, agent: int, share: float) -> None:
+        """Make the member lose ``share`` of their time from the next tick, until told again."""
+        self._lost_share[agent] = _unit("share of the time lost to the proxy", share)
 
     # ----------------------------------------------------------------- help
 
@@ -249,6 +266,7 @@ class TeamWork:
             helper=work.helper,
             gap_after_help=work.gap_after_help,
             helping_hours=hours(work.helping),
+            distracted_hours=hours(work.distracted),
         )
 
     def _ticks(self, hours: float, what: str, *, least: int = 1) -> int:
