@@ -8,7 +8,8 @@ abstract: >-
 authors:
   - alias: "Capybaravy"
     orcid: "https://orcid.org/0009-0004-0900-9789"
-version: "0.2.0.dev1"
+version: "0.2.0"
+date-released: "2027-01-02"
 license: MIT
 repository-code: "https://github.com/Iannyck/gasp-sim"
 keywords:

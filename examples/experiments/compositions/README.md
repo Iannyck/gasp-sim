@@ -10,8 +10,9 @@ model under its assumptions, not empirical findings.
 the same results, use it or version 0.1.1, which has the same model and needs much less
 memory for large experiments. Earlier versions do not record the traits of the members at
 the level `summary` (`summary/agents.csv`, ADR-0026), which the reading of the results
-needs. In later versions, a test checks that every case keeps the settings it has in
-version 0.1.0 (ADR-0030).
+needs. Version 0.2.0 adds simulated work and other reactions to the dog, which these files do
+not use; a test checks that every case keeps the settings it has in version 0.1.0
+(ADR-0030).
 
 Every file compares the control condition (no proxy) with GASP. Seeds are paired:
 repetition *r* has the same team in every condition and every cell, so that differences

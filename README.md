@@ -6,16 +6,20 @@ Python agent-based simulator testing whether a gamified affective social proxy (
 virtual pet) can break the spiral of silence in remote Agile teams. Configurable without
 coding, extensible by developers.
 
-> **Status: alpha, version 0.1.1 (a test version).** The GASP model runs with the
+> **Status: alpha, version 0.2.0 (a test version).** The GASP model runs with the
 > affective proxy GASP and in its control condition (team, climate, typed messages and
 > what members have to say, decisions to speak, the dog, the reactions of the members and
-> their Big Five personalities, the social risk of messages), from a configuration file
-> and the `gasp-sim` command, one run at a time or as experiments of paired runs, analysed
-> with paired differences, intervals, figures, comparisons across cells, the results of
-> every member or group of members, and the composition of the teams. Its model is that of
-> version 0.1.0. An interface for researchers who do not code is not there yet. Simulated
-> tasks are being added to the development version, switched off by default. The parameters of the model are assumptions, not calibrated on data: its
-> results are exploratory.
+> their Big Five personalities, the social risk of messages), with or without simulated
+> work, from a configuration file and the `gasp-sim` command, one run at a time or as
+> experiments of paired runs, analysed with paired differences, intervals, figures,
+> comparisons across cells, the results of every member or group of members, and the
+> composition of the teams. An interface for researchers who do not code is not there yet.
+> The parameters of the model are assumptions, not calibrated on data: its results are
+> exploratory.
+>
+> **The default settings do not show the whole model:** simulated work and the pretext are
+> off, so that the files of earlier studies keep their meaning and the default stays close to
+> the article. Start from `examples/configs/work.yaml` for a team that works.
 
 ## Background
 
@@ -30,7 +34,7 @@ structural decision is recorded as an Architecture Decision Record in [`docs/adr
 No programming is needed. The simulator runs on Linux, macOS and Windows.
 
 1. **Download a release.** On the [Releases page](https://github.com/Iannyck/gasp-sim/releases),
-   take the latest version (0.1.1) and download the archive *Source code (zip)*; unzip it.
+   take the latest version (0.2.0) and download the archive *Source code (zip)*; unzip it.
 2. **Install uv**, the tool that installs the simulator and the Python it needs, by
    following [its installation page](https://docs.astral.sh/uv/getting-started/installation/)
    (one command to paste in a terminal).
@@ -97,7 +101,7 @@ A run is described by a configuration file (YAML). Eight commented examples are 
   (Big Five), which lifts a limitation noted by the article;
 - `article_intentions.yaml` and `article_two_stage.yaml`: the same setting with other
   speech models (see below);
-- `tasks.yaml`: the default model with simulated work (development version, see below);
+- `tasks.yaml`: the default model with simulated work (see below);
 - `work.yaml`: the same, with work linked to speech: blocked members may ask for help;
 - `default.yaml`: every setting of the model with its default value and what it means.
 
@@ -126,7 +130,9 @@ modelling assumptions are described in
 [`docs/adr/0031-simulated-work.md`](docs/adr/0031-simulated-work.md) (tasks) and
 [`docs/adr/0032-work-and-speech.md`](docs/adr/0032-work-and-speech.md) (help) and
 [`docs/adr/0034-distraction-by-the-proxy.md`](docs/adr/0034-distraction-by-the-proxy.md)
-(distraction).
+(distraction) and
+[`docs/adr/0035-pretext-given-by-the-proxy.md`](docs/adr/0035-pretext-given-by-the-proxy.md)
+(pretext).
 
 ### Choosing a speech model
 
@@ -157,11 +163,11 @@ the proxy is the difference with the control condition, run with the same seed.
 
 ### Giving the members work to do
 
-*Development version: this part is not finished.* With `tasks: competence_gap`, each member
-works on one task at a time. A task too hard for the competence of the member takes longer,
-blocks them more often and fails more often; conscientious members fail less often. Free
-members take the next task of the team, or one that suits them (`assignment:
-by_competence`), or have a list of their own (`assignment: individual`).
+Simulated work is off by default. With `tasks: competence_gap`, each member works on one task
+at a time. A task too hard for the competence of the member takes longer, blocks them more
+often and fails more often; conscientious members fail less often. Free members take the next
+task of the team, or one that suits them (`assignment: by_competence`), or have a list of
+their own (`assignment: individual`).
 
 With this setting alone, work does not change what members say. The preset `work` adds the
 link (`preset: work`, or `preset: [article, work]`): a blocked member has something to ask,
@@ -450,7 +456,7 @@ the model are welcome.
 ## Citation
 
 The citation metadata is in [CITATION.cff](CITATION.cff) (on GitHub: "Cite this
-repository"). Cite the version you used: each release has a tag (`v0.1.1`) that names one
+repository"). Cite the version you used: each release has a tag (`v0.2.0`) that names one
 commit and never moves, and the manifest of every run records the version of the
 simulator. In BibTeX, the software:
 
@@ -458,9 +464,9 @@ simulator. In BibTeX, the software:
 @software{gasp_sim,
   author  = {{Capybaravy}},
   title   = {gasp-sim},
-  version = {0.1.1},
+  version = {0.2.0},
   year    = {2027},
-  url     = {https://github.com/Iannyck/gasp-sim/releases/tag/v0.1.1},
+  url     = {https://github.com/Iannyck/gasp-sim/releases/tag/v0.2.0},
   note    = {Agent-based simulator of a gamified affective social proxy against the
              spiral of silence},
 }
