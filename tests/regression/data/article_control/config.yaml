@@ -68,5 +68,7 @@ reactions:
     type: share
     alert_share: 0.05
     reward_share: 0.05
+  pretext:
+    type: none
 tasks:
   type: none

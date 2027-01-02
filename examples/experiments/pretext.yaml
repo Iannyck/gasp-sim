@@ -1,0 +1,46 @@
+# Experiment: does the dog give members the courage to say what they kept to themselves, or a
+# pretext to say something else? (ADR-0035), under the assumptions of the model.
+#
+# Courage raises the chance of expressing what a member already has to say. A pretext is a new
+# message about the sad dog, without social risk. Each one is run alone, then both together.
+# The question is what becomes of the risky messages (requests for help, disagreements): does
+# small talk wake them up, or does it make the dog happy while they are still kept silent?
+#
+# 400 repetitions, paired: each seed gives the same team and the same tasks in every condition
+# and for the two triggers of the dog. 3200 runs: choose the number of processes with --jobs.
+#
+#   uv run gasp-sim experiment examples/experiments/pretext.yaml --dry-run
+#   uv run gasp-sim experiment examples/experiments/pretext.yaml
+#   uv run gasp-sim analyze results/pretext-YYYYMMDD-HHMMSS
+#
+# Read first, in paired_differences.csv: participation, help_request_share (blockages with a
+# request for help) and expression_rate by type of message. That the pretext adds messages
+# without risk, and lowers expressed_risk with them, is set by construction: it is not a
+# result. The control condition has no dog, so its settings are the same for both triggers
+# (a warning says so).
+
+name: pretext
+base: ../configs/work.yaml
+seeds: {first: 1, count: 400}
+
+conditions:
+  control: {proxy: none}         # no affective proxy
+  courage:                       # the default reaction to the sad dog, alone
+    reactions: {courage: {type: climate, weight: 0.4}, pretext: none}
+  pretext:                       # something new to say, without more courage
+    reactions: {courage: {type: climate, weight: 0.0}, pretext: small_talk}
+  both:
+    reactions: {courage: {type: climate, weight: 0.4}, pretext: small_talk}
+
+grid:
+  trigger:
+    set:
+      - {proxy.trigger: {type: participation, threshold: 0.5}}
+      - {proxy.trigger: {type: silence, silence_hours: 0.5}}
+    labels: [participation, silence]
+
+recording: {window_hours: 8}
+
+analysis:
+  baseline: control
+  cell_metrics: [participation, help_request_share, tasks_completed_per_member]

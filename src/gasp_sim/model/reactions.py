@@ -38,6 +38,17 @@ how often a member consults. With ``weight`` 0 (default) the reward changes noth
 Reinforcement needs an impression of one's own: with the ``shared`` perception, a weight
 above 0 is an error.
 
+Pretext (the alert gives something to say)
+------------------------------------------
+Courage helps to say what one already has to say. A pretext gives something *new* to say:
+small talk about the sad dog, addressed to colleagues, without social risk (ADR-0035) [modelling
+assumption: the article does not speak of it]. Off by default (``none``). With
+``small_talk``, at the first consultation where a member sees the alert of an episode, they
+find something to say about it with the probability ``probability * proxy_sensitivity``: at most
+one pretext per member and per episode. It waits as long as the member sees the dog sad.
+Whether they dare to write it is decided as for any other message, for a risk of 0. The
+messages have a type of their own, ``pretext``, added to the declared types.
+
 Distraction (the signal costs time at work)
 -------------------------------------------
 A member who sees a signal at a consultation loses a share of their time at work until the
@@ -67,6 +78,7 @@ __all__ = [
     "BYSTANDER",
     "COURAGE",
     "DISTRACTION",
+    "PRETEXT_REACTION",
     "REINFORCEMENT",
     "ClimateCourage",
     "ClimateCourageParameters",
@@ -78,9 +90,14 @@ __all__ = [
     "FearCourageParameters",
     "LogOddsCourage",
     "LogOddsCourageParameters",
+    "NoPretext",
+    "NoPretextParameters",
+    "Pretext",
     "Reinforcement",
     "ShareDistraction",
     "ShareDistractionParameters",
+    "SmallTalk",
+    "SmallTalkParameters",
     "register_reactions",
 ]
 
@@ -115,6 +132,21 @@ class Reinforcement(Protocol):
 
 
 @runtime_checkable
+class Pretext(Protocol):
+    """Whether the alert of the proxy gives a member something new to say (``pretext``)."""
+
+    def active(self) -> bool:
+        """Whether there are pretexts at all; if not, the type ``pretext`` does not exist."""
+
+    def appears(self, uniform: float, *, sensitivity: float) -> bool:
+        """Whether a member finds a pretext to write in this episode of the proxy.
+
+        Called at the first consultation where the member sees the alert of an episode, with
+        a uniform draw in [0, 1) and their sensitivity to the alert.
+        """
+
+
+@runtime_checkable
 class Distraction(Protocol):
     """How much of their time at work a member loses to the proxy (``distraction``)."""
 
@@ -141,6 +173,13 @@ REINFORCEMENT: ExtensionPoint[Reinforcement] = ExtensionPoint(
     summary="How the reward of the proxy changes a member's impression of the climate.",
 )
 
+
+#: Extension point of the pretexts given by the alert.
+PRETEXT_REACTION: ExtensionPoint[Pretext] = ExtensionPoint(
+    "pretext",
+    Pretext,
+    summary="Whether the alert of the proxy gives a member something new to say.",
+)
 
 #: Extension point of the cost of the signal for the work of the members.
 DISTRACTION: ExtensionPoint[Distraction] = ExtensionPoint(
@@ -211,6 +250,25 @@ class ClimateReinforcementParameters(ComponentParameters):
         description=(
             "Share of the effect received by the members who did not write during the "
             "episode (0: none; 1: as much as the authors)."
+        ),
+    )
+
+
+class NoPretextParameters(ComponentParameters):
+    """The alert gives nothing new to say (default)."""
+
+
+class SmallTalkParameters(ComponentParameters):
+    """The sad dog gives a pretext for small talk, at most once per member and episode."""
+
+    probability: float = Field(
+        default=1.0,
+        ge=0,
+        le=1,
+        description=(
+            "Probability that a member of sensitivity 1 finds something to say about the sad "
+            "dog in an episode; multiplied by the sensitivity of the member. Whether they "
+            "dare to write it is decided as for any other message, without social risk."
         ),
     )
 
@@ -321,6 +379,34 @@ class ClimateReinforcement:
 
 
 @dataclass(frozen=True, slots=True)
+class NoPretext:
+    """No pretext."""
+
+    def active(self) -> bool:
+        """Return false."""
+        return False
+
+    def appears(self, uniform: float, *, sensitivity: float) -> bool:
+        """Return false."""
+        return False
+
+
+@dataclass(frozen=True, slots=True)
+class SmallTalk:
+    """A pretext per episode with the chance ``probability * sensitivity``."""
+
+    probability: float = 1.0
+
+    def active(self) -> bool:
+        """Return true: the type exists even with a probability of 0."""
+        return True
+
+    def appears(self, uniform: float, *, sensitivity: float) -> bool:
+        """Return whether ``u < p``; strict, so that a probability of 0 never gives one."""
+        return uniform < self.probability * sensitivity
+
+
+@dataclass(frozen=True, slots=True)
 class ShareDistraction:
     """Lose ``alert_share`` or ``reward_share``, times the sensitivity to that signal."""
 
@@ -353,6 +439,14 @@ def _climate_reinforcement(parameters: ClimateReinforcementParameters) -> Climat
     return ClimateReinforcement(parameters.weight, parameters.bystander_share)
 
 
+def _no_pretext(parameters: NoPretextParameters) -> NoPretext:
+    return NoPretext()
+
+
+def _small_talk(parameters: SmallTalkParameters) -> SmallTalk:
+    return SmallTalk(parameters.probability)
+
+
 def _share_distraction(parameters: ShareDistractionParameters) -> ShareDistraction:
     return ShareDistraction(parameters.alert_share, parameters.reward_share)
 
@@ -368,6 +462,9 @@ def register_reactions(registry: Registry) -> None:
         REINFORCEMENT,
         Component("climate", ClimateReinforcementParameters, _climate_reinforcement),
     )
+    registry.add_extension_point(PRETEXT_REACTION)
+    registry.register(PRETEXT_REACTION, Component("none", NoPretextParameters, _no_pretext))
+    registry.register(PRETEXT_REACTION, Component("small_talk", SmallTalkParameters, _small_talk))
     registry.add_extension_point(DISTRACTION)
     registry.register(
         DISTRACTION, Component("share", ShareDistractionParameters, _share_distraction)

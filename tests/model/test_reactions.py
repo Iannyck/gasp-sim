@@ -16,14 +16,18 @@ from gasp_sim.model.personality import (
 from gasp_sim.model.reactions import (
     COURAGE,
     DISTRACTION,
+    PRETEXT_REACTION,
     REINFORCEMENT,
     ClimateCourage,
     ClimateReinforcement,
     Courage,
     Distraction,
     LogOddsCourage,
+    NoPretext,
+    Pretext,
     Reinforcement,
     ShareDistraction,
+    SmallTalk,
 )
 
 
@@ -153,3 +157,19 @@ def test_a_short_form_selects_the_courage() -> None:
 def test_invalid_reactions(text: str, message: str) -> None:
     with pytest.raises(ConfigError, match=message):
         parse_config("seed: 1\ndays: 1\n" + text, GaspConfig, default_registry())
+
+
+def test_small_talk_follows_the_sensitivity_to_the_alert() -> None:
+    pretext = SmallTalk(0.8)
+    assert pretext.active() and isinstance(pretext, Pretext)
+    assert pretext.appears(0.39, sensitivity=0.5)
+    assert not pretext.appears(0.4, sensitivity=0.5)
+    assert not SmallTalk(0.0).appears(0.0, sensitivity=1.0)
+
+
+def test_there_is_no_pretext_by_default() -> None:
+    config = parse_config("seed: 1\ndays: 1\n", GaspConfig, default_registry()).config
+    pretext = default_registry().create(PRETEXT_REACTION, config.reactions.pretext)
+    assert pretext == NoPretext()
+    assert not pretext.active()
+    assert not pretext.appears(0.0, sensitivity=1.0)

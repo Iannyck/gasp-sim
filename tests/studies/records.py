@@ -82,6 +82,8 @@ ADDED_SETTINGS: dict[str, Any] = {
     "reactions.distraction.type": "share",
     "reactions.distraction.alert_share": 0.05,
     "reactions.distraction.reward_share": 0.05,
+    # Step 6.6b (ADR-0035): pretexts given by the alert, off.
+    "reactions.pretext.type": "none",
 }
 
 Flat = dict[str, Any]

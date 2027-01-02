@@ -68,6 +68,7 @@ def test_defaults() -> None:
         "courage": {"type": "climate", "weight": 0.4},
         "reinforcement": {"type": "climate", "weight": 0.0, "bystander_share": 0.0},
         "distraction": {"type": "share", "alert_share": 0.05, "reward_share": 0.05},
+        "pretext": {"type": "none"},
     }
 
 

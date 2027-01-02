@@ -67,3 +67,24 @@ def test_the_experiment_on_distraction() -> None:
                 "reward_share": share,
             }
     assert experiment.settings.analysis.baseline == "control"
+
+
+def test_the_experiment_on_the_pretext() -> None:
+    experiment = load_experiment(EXAMPLES / "pretext.yaml")
+    (warning,) = check_experiment(GASP, experiment)  # no dog, so no trigger, in the control
+    assert "has no effect there" in str(warning)
+    assert tuple(experiment.settings.conditions) == ("control", "courage", "pretext", "both")
+    assert len(experiment.runs()) == 3200
+    expected = {
+        "courage": (0.4, "none"),
+        "pretext": (0.0, "small_talk"),
+        "both": (0.4, "small_talk"),
+    }
+    for cell, trigger in enumerate(("participation", "silence")):
+        for condition, (weight, pretext) in expected.items():
+            resolved = GASP.load(
+                experiment.base_path, overrides=experiment.overrides(cell, condition, 1)
+            ).resolved()
+            assert resolved["proxy"]["trigger"]["type"] == trigger
+            assert resolved["reactions"]["courage"]["weight"] == weight
+            assert resolved["reactions"]["pretext"]["type"] == pretext

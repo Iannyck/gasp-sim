@@ -34,6 +34,7 @@ from gasp_sim.model.policies import (
     GateThenChoose,
     Independent,
 )
+from gasp_sim.model.reactions import SmallTalk
 from gasp_sim.model.reading import RecentHabit
 from gasp_sim.model.rhythms import SynchronousRhythm
 
@@ -273,15 +274,21 @@ class Broken:
 
 @pytest.mark.parametrize("value", [-1, True, 1.5])
 def test_a_policy_must_declare_a_whole_number_of_draws(value: object) -> None:
-    model = make(policy=Broken(draws_value=value))
     with pytest.raises(ValueError, match="policy must declare a whole number of draws"):
-        model.simulation.run(1)
+        make(policy=Broken(draws_value=value))
 
 
 def test_a_policy_cannot_express_a_type_without_pending_intention() -> None:
     model = make(message_types=[rate("a", 0.0, 1.0)], policy=Broken(express=(0,)))
     with pytest.raises(ValueError, match="without pending intention"):
         model.simulation.run(1)
+
+
+def test_the_code_of_the_pretexts_cannot_be_declared_when_they_are_on() -> None:
+    (declared,) = make(message_types=[always("pretext")]).message_types
+    assert declared.code == "pretext"
+    with pytest.raises(ValueError, match="belongs to the reaction of that name"):
+        make(message_types=[always("pretext")], pretext=SmallTalk())
 
 
 def test_invalid_message_types_are_refused() -> None:

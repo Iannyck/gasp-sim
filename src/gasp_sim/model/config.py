@@ -60,7 +60,13 @@ from gasp_sim.model.perception import CLIMATE_PERCEPTION, register_perceptions
 from gasp_sim.model.personality import PERSONALITY_MAPPER, register_personality_mappers
 from gasp_sim.model.policies import EXPRESSION_POLICY, register_expression_policies
 from gasp_sim.model.proxy import AFFECTIVE_PROXY, register_proxies
-from gasp_sim.model.reactions import COURAGE, DISTRACTION, REINFORCEMENT, register_reactions
+from gasp_sim.model.reactions import (
+    COURAGE,
+    DISTRACTION,
+    PRETEXT_REACTION,
+    REINFORCEMENT,
+    register_reactions,
+)
 from gasp_sim.model.reading import READING_HABIT, register_reading_habits
 from gasp_sim.model.rhythms import WORK_RHYTHM, register_rhythms
 from gasp_sim.model.tasks import TASK_MODEL, register_task_components
@@ -114,6 +120,12 @@ class Reactions(ConfigSection):
         description=(
             "How much of their time at work a member loses when they see the proxy awake (dog "
             "waiting or celebrating). No effect without tasks."
+        )
+    )
+    pretext: Annotated[ComponentParameters, Slot(PRETEXT_REACTION, default="none")] = Field(
+        description=(
+            "Whether the alert of the proxy (dog waiting) gives members something new to say: "
+            "small talk about the dog, without social risk, of the message type 'pretext'."
         )
     )
 
