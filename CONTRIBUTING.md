@@ -84,9 +84,10 @@ Releases are published on GitHub only (not on PyPI). For version X.Y.Z:
    publishing, title *gasp-sim X.Y.Z*, paste the release notes.
 4. Download the archive *Source code (zip)* of the release, unzip it, and check that
    `uv sync` and `uv run gasp-sim run examples/configs/article.yaml` work.
-5. On a branch, set the version of `main` to the next development version (for example
-   `0.2.0.dev0`), so that runs made with later code do not record the version of the
-   release.
+5. On a branch, set the version of `main` to the next development version, and remove
+   `date-released` from `CITATION.cff`, so that runs made with later code do not record the
+   version of the release. Use a number that `main` has not had yet (`0.2.0.dev1` after
+   `0.2.0.dev0`): runs record it, and one number must not name two models.
 
 **A published tag is never moved or deleted**, even to fix a mistake: a mistake is fixed
 by a new version (for example 0.1.1). A rule on tags `v*` in the settings of the
