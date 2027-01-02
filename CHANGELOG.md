@@ -22,6 +22,11 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   one who answers. Sources of intentions `blocked`, `request_read` and `task_finished`,
   lifetime `until_resolved`, status `resolved`, extension point `help_model`
   (`tasks.help`), example `examples/configs/work.yaml` (ADR-0032).
+- The analysis compares work between conditions: tasks completed per member, share of tasks
+  that failed, share of the time blocked, share of the blockages with a request for help and
+  hours until the request; `members.csv` and the comparisons of members include their work.
+  Example experiment `examples/experiments/work_and_silence.yaml`. Kind of metric `RowMean`
+  (ADR-0033).
 - Columns about help at the end of `messages` (`reply_to`), `tasks`, `work` and `types`
   (`resolved`).
 - Conscientiousness, drawn for each member (`traits.conscientiousness`) or given in `listed`
@@ -32,6 +37,12 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The analysis leaves out the metrics whose summary the experiment does not have: recorded by
+  an earlier version (the command says so) or without any row (no tasks). The manifest lists
+  them (`metrics_left_out`). The tables of results without tasks are the same as before
+  (ADR-0033).
+- The metric `silence_share` counts the intentions that had no point any more (`resolved`),
+  which only exist with the preset `work`.
 - The reference runs of the tests have these new columns and files; every former value is the
   same.
 

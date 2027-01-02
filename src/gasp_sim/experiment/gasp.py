@@ -46,6 +46,7 @@ from gasp_sim.analysis.metrics import (
     PeriodChange,
     PeriodMean,
     Ratio,
+    RowMean,
     RunValue,
     WeightedMean,
 )
@@ -1101,11 +1102,13 @@ SUMMARIES = (
 #: Summaries of the members of a GASP run, joined by the analysis (ADR-0026): their traits
 #: (summary ``agents``), then their speech (summary ``agent_run``); speech per consultation
 #: and messages are compared member by member between conditions, and between groups of
-#: members (ADR-0027), speech per consultation also in log-odds.
+#: members (ADR-0027), speech per consultation also in log-odds. With tasks, their work
+#: (summary ``work``) is joined too, and the tasks completed and the hours blocked are
+#: compared (ADR-0033).
 MEMBERS = MemberSummaries(
     traits="agents",
-    results=("agent_run",),
-    compared=("speech_per_consultation", "messages"),
+    results=("agent_run", "work"),
+    compared=("speech_per_consultation", "messages", "completed", "blocked_hours"),
     proportions=("speech_per_consultation",),
 )
 
@@ -1116,8 +1119,8 @@ def _build(loaded: LoadedConfig[Any]) -> Simulation:
 
 #: Metrics of the GASP model compared between the conditions of an experiment (ADR-0024).
 #: The four first are computed per time window and can exclude a warm-up; the others are
-#: computed over the whole run. The exposure to the proxy (the last two) has no value
-#: without proxy (ADR-0027).
+#: computed over the whole run. The exposure to the proxy has no value without proxy
+#: (ADR-0027). Those about work come last; without tasks, they are left out (ADR-0033).
 METRICS: tuple[Metric, ...] = (
     PeriodMean(
         "participation",
@@ -1177,13 +1180,15 @@ METRICS: tuple[Metric, ...] = (
     ),
     Ratio(
         "silence_share",
-        "Intentions not expressed (expired or replaced) divided by the intentions ended, "
-        "per message type.",
+        "Intentions not expressed (expired, replaced or resolved) divided by the intentions "
+        "ended, per message type. For answers to requests for help, it includes those that a "
+        "colleague made unnecessary.",
         summary="types",
-        numerator=("expired", "replaced"),
-        denominator=("expressed", "expired", "replaced"),
+        numerator=("expired", "replaced", "resolved"),
+        denominator=("expressed", "expired", "replaced", "resolved"),
         group="message_type",
         position="social_risk",
+        optional=("resolved",),
     ),
     Gini(
         "speech_gini",
@@ -1217,6 +1222,44 @@ METRICS: tuple[Metric, ...] = (
         summary="run",
         column="waiting_share",
         proportion=True,
+    ),
+    RowMean(
+        "tasks_completed_per_member",
+        "Tasks completed by a member over the whole run, mean of the members.",
+        summary="work",
+        column="completed",
+    ),
+    Ratio(
+        "task_failure_share",
+        "Tasks that failed divided by the tasks that ended (completed or failed).",
+        summary="work",
+        numerator=("failed",),
+        denominator=("completed", "failed"),
+    ),
+    Ratio(
+        "blocked_time_share",
+        "Hours during which members were blocked divided by their hours (worked, blocked or "
+        "spent helping).",
+        summary="work",
+        numerator=("blocked_hours",),
+        denominator=("worked_hours", "blocked_hours", "helping_hours"),
+    ),
+    Ratio(
+        "help_request_share",
+        "Blockages for which the member asked for help divided by the blockages; 0 when the "
+        "message types of the run do not let blocked members ask (without the preset 'work').",
+        summary="work",
+        numerator=("requests",),
+        denominator=("blockages",),
+    ),
+    WeightedMean(
+        "hours_to_help_request",
+        "Mean working hours from a blockage to the request for help, over the blockages with "
+        "a request. Those without request are left out, so it can rise when members who "
+        "stayed silent start to ask late: read it beside help_request_share.",
+        summary="work",
+        value="mean_hours_to_request",
+        weight="requests",
     ),
 )
 

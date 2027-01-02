@@ -22,6 +22,10 @@ The settings come from the section ``analysis:`` of the experiment file, written
 the runs. A file of settings (ADR-0027), then the arguments given here, replace them; the
 outputs then say that the settings differ from those declared.
 
+What the experiment does not have is left out (ADR-0033): a metric whose summary was not
+recorded, because the experiment was run with an earlier version, or has no row in any run,
+because the model has nothing to report (work without tasks). The manifest says which.
+
 The summaries of the experiment are read one run at a time (ADR-0029): only the summaries
 of the members, which are short, are kept for the comparisons of members.
 """
@@ -61,7 +65,7 @@ from gasp_sim.analysis.groups import (
     member_data,
 )
 from gasp_sim.analysis.members import MemberSummaries, member_differences, member_table
-from gasp_sim.analysis.metrics import RunTables, Value
+from gasp_sim.analysis.metrics import Metric, RunTables, Value
 from gasp_sim.analysis.settings import (
     DESCRIPTOR_STATISTICS,
     AnalysisSettings,
@@ -146,7 +150,8 @@ class ExperimentAnalysis:
     figures : tuple of Path
         Files of the figures.
     notes : tuple of str
-        What the user should know about the tables: summaries of the members missing,
+        What the user should know about the tables: metrics left out because the experiment
+        was recorded by an earlier version (ADR-0033), summaries of the members missing,
         members whose traits differ between conditions (ADR-0026), members of groups left
         out, tables of groups not written (ADR-0027).
     settings_file : Path or None
@@ -240,9 +245,19 @@ def analyze_experiment(
         if settings.reference_cell is None
         else find_reference_cell(design.grid, design.cells, settings.reference_cell)
     )
-    metrics = definition.analysis_metrics()
+    metrics, absent = _present_metrics(definition, folder)
+    left_out = {
+        metric.name: "; ".join(absent[name] for name in metric.summaries if name in absent)
+        for metric in definition.analysis_metrics()
+        if metric not in metrics
+    }
+    if settings.cell_metrics is None:
+        across = tuple(name for name in across if name not in left_out)
+    _check_present("cell_metrics", across, left_out)
     names = {name for metric in metrics for name in metric.summaries}
     members = definition.members
+    if members is not None:
+        members = members.without(absent, definition.member_columns())
     uses_members = [
         name for name in ("member_groups", "composition") if getattr(settings, name) is not None
     ]
@@ -251,6 +266,7 @@ def analyze_experiment(
             f"{uses_members[0]}: model {definition.name!r} does not describe its members"
         )
     responses = _responses(definition, settings)
+    _check_present("composition: responses", responses, left_out)
     missing: tuple[str, ...] = ()
     if members is not None:
         missing = tuple(
@@ -291,7 +307,8 @@ def analyze_experiment(
     now = (clock or _utc_now)()
     path = _new_directory(folder, now)
     written = write_tables(result, path, as_declared=not changed)
-    extra, notes, report = _member_tables(definition, result, tables, missing, path)
+    extra, notes, report = _member_tables(definition, members, result, tables, missing, path)
+    notes = (*_notes_on_metrics(definition, left_out), *notes)
     if data is not None and members is not None and report is not None:
         if settings.member_groups is not None:
             found, group_notes, report["groups"] = _group_tables(
@@ -317,6 +334,7 @@ def analyze_experiment(
     manifest = _manifest(
         definition, experiment, settings, changed, result, written, drawn, path, now
     )
+    manifest["metrics_left_out"] = left_out
     for name, table in extra.items():
         manifest["tables"][name] = {
             "file": table.path.name,
@@ -933,13 +951,13 @@ def _group_contrast_values(
 
 def _member_tables(
     definition: ModelDefinition[Any],
+    members: MemberSummaries | None,
     result: AnalysisResult,
     tables: Mapping[str, RunTables],
     missing: tuple[str, ...],
     path: Path,
 ) -> tuple[dict[str, ExtraTable], tuple[str, ...], dict[str, Any] | None]:
     """Write ``members.csv`` and ``member_differences.csv`` if the model has members."""
-    members = definition.members
     if members is None:
         return {}, (), None
     design = result.design
@@ -1106,6 +1124,87 @@ def _tick_minutes(folder: Path, run_id: str) -> int:
     except (OSError, ValueError, KeyError, TypeError):
         raise AnalysisError(f"cannot read the length of a tick in {file}") from None
     return int(minutes)
+
+
+#: Why a summary is not read: not recorded by the version that ran the experiment.
+_NOT_RECORDED = (
+    "the experiment has no summary {name!r} (recorded by an earlier version of gasp-sim)"
+)
+#: Why a summary is not read: nothing to report.
+_NO_ROW = "the summary {name!r} has no row in any run"
+
+
+def _present_metrics(
+    definition: ModelDefinition[Any], folder: Path
+) -> tuple[tuple[Metric, ...], dict[str, str]]:
+    """Return the metrics that the experiment can have, and why summaries are absent (ADR-0033).
+
+    The manifest of the experiment lists the summaries recorded: one that is listed but
+    whose file is gone is not absent, it is an error, found later. The primary metric is
+    always kept, so that an experiment without it is refused rather than half analysed.
+    """
+    metrics = definition.analysis_metrics()
+    recorded = _recorded_summaries(folder)
+    names = {name for metric in metrics for name in metric.summaries}
+    if definition.members is not None:
+        names |= set(definition.members.results)
+    absent = {}
+    for name in sorted(names):
+        if recorded is not None and name not in recorded:
+            absent[name] = _NOT_RECORDED.format(name=name)
+        elif not _has_rows(folder / "summary" / f"{name}.csv"):
+            absent[name] = _NO_ROW.format(name=name)
+    primary = definition.primary()
+    return (
+        tuple(
+            metric
+            for metric in metrics
+            if metric.name == primary or not set(metric.summaries) & absent.keys()
+        ),
+        absent,
+    )
+
+
+def _recorded_summaries(folder: Path) -> set[str] | None:
+    """Return the summaries listed by the manifest of the experiment; ``None`` if it has no list."""
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    listed = manifest.get("files", {}).get("summaries")
+    return set(listed) if isinstance(listed, dict) else None
+
+
+def _has_rows(file: Path) -> bool:
+    """Whether a summary has a row; a missing file is left to :func:`_summary_files`."""
+    if not file.exists():
+        return True
+    with file.open(encoding="utf-8", newline="") as stream:
+        reader = csv.reader(stream)
+        next(reader, None)
+        return any(reader)
+
+
+def _check_present(setting: str, names: Sequence[str], left_out: Mapping[str, str]) -> None:
+    """Refuse settings that name a metric the experiment does not have."""
+    for name in names:
+        if name in left_out:
+            raise AnalysisError(f"{setting}: {name!r} has no value here: {left_out[name]}")
+
+
+def _notes_on_metrics(
+    definition: ModelDefinition[Any], left_out: Mapping[str, str]
+) -> tuple[str, ...]:
+    """Tell which metrics an earlier version did not record.
+
+    A summary without any row (no tasks) is expected, and only said in the manifest.
+    """
+    reasons: dict[str, list[str]] = {}
+    for metric in definition.analysis_metrics():
+        for name in metric.summaries:
+            reason = _NOT_RECORDED.format(name=name)
+            if reason in left_out.get(metric.name, ""):
+                reasons.setdefault(reason, []).append(metric.name)
+    return tuple(
+        f"metrics left out: {', '.join(names)}; {reason}" for reason, names in reasons.items()
+    )
 
 
 def _summary_files(folder: Path, design: Design, names: set[str]) -> dict[str, Path]:

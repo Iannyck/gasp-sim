@@ -47,6 +47,11 @@ def test_the_metrics_of_gasp() -> None:
         "speech_gini_per_consultation",
         "alert_exposure",
         "waiting_share",
+        "tasks_completed_per_member",
+        "task_failure_share",
+        "blocked_time_share",
+        "help_request_share",
+        "hours_to_help_request",
     ]
     assert [metric.name for metric in METRICS if metric.per_window] == names[:5]
     assert [metric.name for metric in METRICS if metric.proportion] == [
@@ -56,6 +61,9 @@ def test_the_metrics_of_gasp() -> None:
         "silence_share",
         "alert_exposure",
         "waiting_share",
+        "task_failure_share",
+        "blocked_time_share",
+        "help_request_share",
     ]
     # Every metric but those per message type can be compared across cells (ADR-0027).
     assert GASP.single_value_metrics() == tuple(
@@ -105,7 +113,7 @@ def test_invalid_metrics(settings: dict[str, Any], message: str) -> None:
 
 def test_the_members_of_gasp() -> None:
     assert GASP.members is not None
-    assert GASP.members.summaries == ("agents", "agent_run")
+    assert GASP.members.summaries == ("agents", "agent_run", "work")
     columns = GASP.member_columns()
     assert columns["agents"][:3] == ("agent", "psychological_safety", "initial_impression")
     assert columns["agent_run"][:3] == ("agent", "consultations", "messages")

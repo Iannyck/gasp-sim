@@ -17,6 +17,8 @@ Kinds of metrics:
 - :class:`RunValue`: a column of a summary of the whole run, with one row per run.
 - :class:`Ratio`: sums of columns divided by sums of columns, over the rows of a summary
   of the whole run, possibly per group (``expressed / decisions`` per message type).
+- :class:`RowMean`: plain mean of a column over the rows of a summary (tasks completed per
+  member).
 - :class:`WeightedMean`: mean of a column weighted by another, over the rows of a summary
   (mean social risk of the messages expressed).
 - :class:`Gini`: Gini coefficient of a column over the rows of a summary (speech of the
@@ -44,6 +46,7 @@ __all__ = [
     "PeriodChange",
     "PeriodMean",
     "Ratio",
+    "RowMean",
     "RunTables",
     "RunValue",
     "Value",
@@ -448,6 +451,9 @@ class Ratio:
         ``social_risk``).
     empty : {"zero", "no_value"}
         How an empty cell counts: as 0 (by default), or the group has no value.
+    optional : tuple of str
+        Columns that results recorded by an earlier version may not have; they then count
+        as 0 (a status of intentions that did not exist yet, ADR-0033).
     """
 
     name: str
@@ -459,6 +465,7 @@ class Ratio:
     proportion: bool = True
     position: str | None = None
     empty: Literal["zero", "no_value"] = "zero"
+    optional: tuple[str, ...] = ()
     per_window: bool = field(default=False, init=False)
 
     @property
@@ -474,8 +481,8 @@ class Ratio:
         for row in run.table(self.summary):
             key = SINGLE if self.group is None else _label(row, self.group, where)
             pair = sums.setdefault(key, [0.0, 0.0])
-            above = [_number(row, column, where) for column in self.numerator]
-            below = [_number(row, column, where) for column in self.denominator]
+            above = [self._cell(row, column, where) for column in self.numerator]
+            below = [self._cell(row, column, where) for column in self.denominator]
             if self.empty == "no_value" and None in (*above, *below):
                 undefined.add(key)
             pair[0] += sum(value or 0.0 for value in above)
@@ -484,6 +491,12 @@ class Ratio:
             key: (above / below if below and key not in undefined else None)
             for key, (above, below) in sums.items()
         }
+
+    def _cell(self, row: Mapping[str, Value], column: str, where: str) -> float | None:
+        """Read a number; 0 for an optional column that the summary does not have."""
+        if column in self.optional and column not in row:
+            return 0.0
+        return _number(row, column, where)
 
     def positions(self, run: RunTables) -> dict[str, float]:
         """Return the position of each group seen in the run (none without ``position``)."""
@@ -503,6 +516,33 @@ def _label(row: Mapping[str, Value], column: str, where: str) -> str:
         raise MetricError(f"{where}: no column {column!r}")
     value = row[column]
     return "" if value is None else str(value)
+
+
+@dataclass(frozen=True, slots=True)
+class RowMean:
+    """Mean of a column over the rows of a summary of the run, for example per member.
+
+    Empty cells are left out; no value without a row.
+    """
+
+    name: str
+    description: str
+    summary: str
+    column: str
+    proportion: bool = False
+    per_window: bool = field(default=False, init=False)
+
+    @property
+    def summaries(self) -> tuple[str, ...]:
+        """Summaries read by the metric."""
+        return (self.summary,)
+
+    def values(self, run: RunTables, warmup_ticks: int) -> dict[str, float | None]:
+        """Return the mean of the run (the warm-up cannot be excluded)."""
+        where = f"summary {self.summary!r}"
+        found = [_number(row, self.column, where) for row in run.table(self.summary)]
+        kept = [value for value in found if value is not None]
+        return {SINGLE: math.fsum(kept) / len(kept) if kept else None}
 
 
 @dataclass(frozen=True, slots=True)
