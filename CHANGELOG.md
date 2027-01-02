@@ -7,9 +7,21 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-02
+
+This version adds simulated work, which the speech of the members can help or slow down, and
+two other reactions to the dog: it distracts members from their work, and it can give them a
+pretext to write. The article has none of them but the distraction, which it names among its
+limitations without giving any size: they are assumptions of this project, without empirical
+values.
+
+Simulated work is off by default, and so is the pretext; the distraction has no effect without
+tasks. A configuration written for version 0.1 therefore gives the same results, with new
+columns: every case of the studies made with version 0.1.0 keeps its settings (ADR-0030).
+
 ### Added
 
-- Simulated work, first part, off by default (`tasks: none`): with `tasks: competence_gap`,
+- Simulated work, off by default (`tasks: none`): with `tasks: competence_gap`,
   each member works on one task at a time; the gap between the difficulty of the task and
   the competence of the member decides how long it takes, whether they become blocked and
   whether it fails. The next task comes from the list of the team, in order or by
@@ -554,6 +566,7 @@ describe changes made during development.
   when two analyses ran in one process; the positions of the axes are now rounded and the
   files are identical again (ADR-0025).
 
-[Unreleased]: https://github.com/Iannyck/gasp-sim/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/Iannyck/gasp-sim/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Iannyck/gasp-sim/releases/tag/v0.2.0
 [0.1.1]: https://github.com/Iannyck/gasp-sim/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Iannyck/gasp-sim/releases/tag/v0.1.0

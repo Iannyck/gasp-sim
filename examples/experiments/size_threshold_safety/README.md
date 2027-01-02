@@ -13,8 +13,9 @@ size of this assumed effect varies.
 
 **The reference version of the study is 0.1.0**: its runs were made with it. To be sure of
 the same results, use it or version 0.1.1, which has the same model and needs much less
-memory for large experiments. In later versions, a test checks that every case keeps the
-settings it has in version 0.1.0 (ADR-0030).
+memory for large experiments. Version 0.2.0 adds simulated work and other reactions to the
+dog, which these files do not use; a test checks that every case keeps the settings it has
+in version 0.1.0 (ADR-0030).
 
 Every file uses `../compositions/frames/frame_p.yaml` as its base: keep the two folders side
 by side. Seeds 20001 to 21000, not used by any earlier study, paired across conditions and
